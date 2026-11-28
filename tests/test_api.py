@@ -453,3 +453,16 @@ def test_post_scoring_rules_maps_unusable_llm_responses(monkeypatch, stop_reason
     })
 
     assert response.status_code == status
+
+
+def test_post_chat_invalid_model_output_is_a_502_not_a_500(monkeypatch):
+    import pydantic
+
+    def fake_chat(*_a, **_k):
+        pydantic.TypeAdapter(int).validate_python("not an int")
+
+    monkeypatch.setattr("api.main.chat", fake_chat)
+
+    response = client.post("/chat", json={"message": "Should I start Saquon Barkley?"})
+
+    assert response.status_code == 502

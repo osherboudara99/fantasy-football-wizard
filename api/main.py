@@ -380,6 +380,13 @@ def chat_endpoint(request: Request, chat_request: ChatRequest) -> ChatResponse:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LLMResponseError as exc:
         raise _llm_response_http_error(exc, "chat") from exc
+    except pydantic.ValidationError as exc:
+        # The model's answer broke a constraint its schema couldn't express
+        # (e.g. confidence outside 0-1) - a model-side failure, not the caller's.
+        logger.error("chat model output failed validation: %s", exc)
+        raise HTTPException(
+            status_code=502, detail="The assistant didn't return a usable answer, try again shortly."
+        ) from exc
     except anthropic.APIError as exc:
         logger.error("chat failed calling Anthropic: %r", exc)
         raise HTTPException(
