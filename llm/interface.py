@@ -117,14 +117,23 @@ def _parse_structured(
     client = anthropic.Anthropic(api_key=api_key)
     model = os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL)
 
-    response = client.messages.parse(
+    # create() rather than parse(): parse() validates the text against
+    # `output_format` inside the request, so a refusal (non-JSON prose) or a
+    # max_tokens cut-off (truncated JSON) would raise ValidationError before
+    # stop_reason could be read. Build the same json_schema format parse()
+    # would, check stop_reason, and only then validate.
+    response = client.messages.create(
         model=model,
         max_tokens=max_tokens,
         system=system,
         messages=messages,
-        output_format=output_format,
-        # parse() merges output_format into output_config as `format`.
-        output_config={"effort": effort},
+        output_config={
+            "effort": effort,
+            "format": {
+                "type": "json_schema",
+                "schema": anthropic.transform_schema(output_format.model_json_schema()),
+            },
+        },
     )
     if response.stop_reason == "refusal":
         raise LLMResponseError("refusal", "The model declined to answer this request.")
@@ -132,11 +141,17 @@ def _parse_structured(
         raise LLMResponseError(
             "max_tokens", f"The model ran out of output room ({max_tokens} tokens) before answering."
         )
-    if response.parsed_output is None:
+    # Thinking blocks come first with adaptive thinking - select by type.
+    text = "".join(block.text for block in response.content if block.type == "text")
+    if not text.strip():
         raise LLMResponseError(
-            response.stop_reason, f"The model returned no structured output (stop_reason={response.stop_reason})."
+            response.stop_reason,
+            f"The model returned no structured output (stop_reason={response.stop_reason}).",
         )
-    return response.parsed_output
+    # A schema-valid response can still break a constraint the API's schema
+    # can't express (e.g. confidence outside 0-1); that surfaces as a
+    # pydantic.ValidationError, which /scoring-rules already maps to a 400.
+    return output_format.model_validate_json(text)
 
 
 def run_chat_llm(
