@@ -515,7 +515,7 @@ Define system instructions and a structured response schema.
 
 **Recommended Tools**
 - Claude API via the `anthropic` SDK (see `llm/interface.py`)
-- Structured outputs (`client.messages.parse` + Pydantic) — the API guarantees the response matches the schema, no JSON-repair fallback needed
+- Structured outputs (`client.messages.create` with a JSON-schema `output_config.format`, then Pydantic `model_validate_json` after checking `stop_reason`) — the API guarantees the response matches the schema, no JSON-repair fallback needed
 
 **Why**
 - `claude-haiku-5-5` ($0.10/$0.50 per MTok for prompts under 100k tokens) is the best performance-per-dollar for this workload: short assembled context in, small structured answer out (~a tenth of a cent per query, thinking included). Switched from `claude-haiku-4-5` in Nov 2026 - newer and ~5x cheaper per query. Every `/chat` request stays well under the 100k-token price threshold given `api/main.py`'s input caps
