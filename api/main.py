@@ -44,8 +44,16 @@ DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 # Every request that reaches chat() costs a paid LLM call whose price scales with
 # the input. Cap the message, each history turn, each player name, and the number
 # of mentions/history turns so a caller can't turn one request into a six-figure-
-# token bill.
-MAX_QUESTION_LENGTH = 500
+# token bill. Worst case (20 max-length assistant turns + a max-length message)
+# is ~200k chars, roughly 50k input tokens - about 5 cents on Haiku 4.5.
+#
+# User text (the message and user history turns) gets room for a long, detailed
+# question. Assistant turns are the model's own earlier answers echoed back by
+# the frontend, which run to llm/interface.py's max_tokens=1024 (several
+# thousand characters) - capping them at the user limit is what broke every
+# follow-up message with a 422.
+MAX_QUESTION_LENGTH = 4000
+MAX_ASSISTANT_TURN_LENGTH = 10000
 MAX_PLAYER_NAME_LENGTH = 100
 MAX_MENTIONED_PLAYERS = 10
 MAX_HISTORY_TURNS = 20
@@ -179,7 +187,17 @@ async def log_validation_error(request: Request, exc: RequestValidationError):
 
 class ChatTurn(BaseModel):
     role: Literal["user", "assistant"]
-    content: Annotated[str, StringConstraints(max_length=MAX_QUESTION_LENGTH)]
+    content: Annotated[str, StringConstraints(max_length=MAX_ASSISTANT_TURN_LENGTH)]
+
+    @pydantic.model_validator(mode="after")
+    def _user_turns_use_the_question_limit(self) -> ChatTurn:
+        # A user turn is something the caller typed, so it gets the same cap as
+        # `message`; only assistant turns get the larger allowance.
+        if self.role == "user" and len(self.content) > MAX_QUESTION_LENGTH:
+            raise ValueError(
+                f"user history turns must be at most {MAX_QUESTION_LENGTH} characters"
+            )
+        return self
 
 
 _SCORING_PRESETS = {"ppr": PRESET_PPR, "half_ppr": PRESET_HALF_PPR, "standard": PRESET_STANDARD}

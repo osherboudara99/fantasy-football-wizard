@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from api.main import (
     MAX_HISTORY_TURNS,
     MAX_MENTIONED_PLAYERS,
+    MAX_ASSISTANT_TURN_LENGTH,
     MAX_QUESTION_LENGTH,
     _docs_config,
     _maybe_sync_from_gcs,
@@ -205,6 +206,37 @@ def test_post_chat_rejects_an_overlong_message(forbid_chat):
     assert response.status_code == 422
 
 
+def test_post_chat_accepts_a_long_assistant_turn_in_history(stub_chat):
+    # Regression: assistant answers routinely exceed the user-message cap, and
+    # every follow-up message echoes the previous answer back as history.
+    answer = "a" * (MAX_QUESTION_LENGTH + 1)
+    response = client.post("/chat", json={
+        "message": "and what about next week?",
+        "history": [
+            {"role": "user", "content": "Should I start Saquon Barkley?"},
+            {"role": "assistant", "content": answer},
+        ],
+    })
+    assert response.status_code == 200
+    assert stub_chat["history"][1]["content"] == answer
+
+
+def test_post_chat_rejects_an_overlong_assistant_turn(forbid_chat):
+    response = client.post("/chat", json={
+        "message": "hi",
+        "history": [{"role": "assistant", "content": "a" * (MAX_ASSISTANT_TURN_LENGTH + 1)}],
+    })
+    assert response.status_code == 422
+
+
+def test_post_chat_rejects_an_overlong_user_turn(forbid_chat):
+    response = client.post("/chat", json={
+        "message": "hi",
+        "history": [{"role": "user", "content": "a" * (MAX_QUESTION_LENGTH + 1)}],
+    })
+    assert response.status_code == 422
+
+
 def test_post_chat_rejects_too_many_mentioned_players(forbid_chat):
     response = client.post("/chat", json={
         "message": "flex options?",
@@ -394,3 +426,4 @@ def test_docs_are_reachable_in_the_local_dev_environment():
     was built with docs enabled - confirms the wiring, not just the helper.
     """
     assert client.get("/docs").status_code == 200
+

@@ -622,7 +622,7 @@ Benefits include:
 
 `POST /chat` spends the owner's Anthropic credits on every call, and CORS is not a
 defense — it only constrains browsers, and `curl` ignores it entirely. The input caps
-already in `api/main.py` (`MAX_QUESTION_LENGTH`, `MAX_PLAYER_NAME_LENGTH`) bound the
+already in `api/main.py` (`MAX_QUESTION_LENGTH` = 4000 for user text, `MAX_ASSISTANT_TURN_LENGTH` = 10000 for echoed-back assistant history turns, `MAX_PLAYER_NAME_LENGTH`) bound the
 cost of a single request but not the number of requests.
 
 **Implemented**: `slowapi` (in-process Starlette middleware) limits `POST /chat` to
