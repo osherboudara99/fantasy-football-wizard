@@ -10,7 +10,7 @@ from api.main import (
     _maybe_sync_from_gcs,
     app,
 )
-from llm.interface import Recommendation
+from llm.interface import LLMResponseError, Recommendation
 from pipeline.chat_engine import ChatResult, NoPlayersFoundError
 from pipeline.context_builder import PlayerNotFoundError
 from pipeline.decision_engine import DataUnavailableError, DecisionError
@@ -427,3 +427,29 @@ def test_docs_are_reachable_in_the_local_dev_environment():
     """
     assert client.get("/docs").status_code == 200
 
+
+@pytest.mark.parametrize(("stop_reason", "status"), [("refusal", 400), ("max_tokens", 502), (None, 502)])
+def test_post_chat_maps_unusable_llm_responses(monkeypatch, stop_reason, status):
+    def fake_chat(*_a, **_k):
+        raise LLMResponseError(stop_reason, "no usable output")
+
+    monkeypatch.setattr("api.main.chat", fake_chat)
+
+    response = client.post("/chat", json={"message": "Should I start Saquon Barkley?"})
+
+    assert response.status_code == status
+    assert isinstance(response.json()["detail"], str)
+
+
+@pytest.mark.parametrize(("stop_reason", "status"), [("refusal", 400), ("max_tokens", 502)])
+def test_post_scoring_rules_maps_unusable_llm_responses(monkeypatch, stop_reason, status):
+    def fake_parse(base, description):
+        raise LLMResponseError(stop_reason, "no usable output")
+
+    monkeypatch.setattr("api.main.parse_custom_scoring_rules", fake_parse)
+
+    response = client.post("/scoring-rules", json={
+        "base": "custom", "base_hint": "ppr", "custom_description": "catches are 0.5",
+    })
+
+    assert response.status_code == status

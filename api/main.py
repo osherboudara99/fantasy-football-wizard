@@ -29,7 +29,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.util import get_remote_address
 
-from llm.interface import parse_custom_scoring_rules
+from llm.interface import LLMResponseError, parse_custom_scoring_rules
 from pipeline.chat_engine import NoPlayersFoundError, chat
 from pipeline.context_builder import PlayerNotFoundError
 from pipeline.decision_engine import DataUnavailableError, DecisionError
@@ -256,6 +256,24 @@ class ChatResponse(BaseModel):
     context: str
 
 
+def _llm_response_http_error(exc: LLMResponseError, what: str) -> HTTPException:
+    """Map a model response with no usable output onto a status code.
+
+    A refusal comes from the model's safety classifiers judging the request,
+    so it's the caller's input (400); running out of tokens or an empty
+    response is a server-side problem the caller can't fix by rephrasing (502).
+    """
+    if exc.stop_reason == "refusal":
+        logger.warning("%s refused by the model", what)
+        return HTTPException(
+            status_code=400, detail="The assistant couldn't answer that request - try rephrasing it."
+        )
+    logger.error("%s returned no usable output: %s", what, exc)
+    return HTTPException(
+        status_code=502, detail="The assistant didn't return a usable answer, try again shortly."
+    )
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     """Liveness probe - also what Cloud Run hits before serving traffic."""
@@ -300,6 +318,8 @@ def scoring_rules_endpoint(request: Request, rules_request: ScoringRulesRequest)
             detail="Could not parse your scoring description into valid rules - "
             "try being more specific.",
         ) from exc
+    except LLMResponseError as exc:
+        raise _llm_response_http_error(exc, "custom scoring parse") from exc
     except anthropic.APIError as exc:
         logger.error("custom scoring parse failed calling Anthropic: %r", exc)
         # Anthropic API timeout/outage/error - nothing the caller can fix by
@@ -358,6 +378,8 @@ def chat_endpoint(request: Request, chat_request: ChatRequest) -> ChatResponse:
     except DecisionError as exc:
         logger.warning("chat failed with DecisionError: %s", exc)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LLMResponseError as exc:
+        raise _llm_response_http_error(exc, "chat") from exc
     except anthropic.APIError as exc:
         logger.error("chat failed calling Anthropic: %r", exc)
         raise HTTPException(
