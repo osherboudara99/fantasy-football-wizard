@@ -340,6 +340,11 @@ def chat_endpoint(request: Request, chat_request: ChatRequest) -> ChatResponse:
     except DecisionError as exc:
         logger.warning("chat failed with DecisionError: %s", exc)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except anthropic.APIError as exc:
+        logger.error("chat failed calling Anthropic: %r", exc)
+        raise HTTPException(
+            status_code=502, detail="The assistant is temporarily unavailable, try again shortly."
+        ) from exc
 
     logger.info(
         "chat ok: players=%s week=%d sources=%d recommendation=%s answer_len=%d",
