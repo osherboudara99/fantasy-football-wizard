@@ -6,6 +6,9 @@ import ScoringSettings, { loadStoredScoringRules } from './ScoringSettings'
 import SocialLinks from './SocialLinks'
 import './App.css'
 
+// Must match api/main.py's MAX_HISTORY_TURNS.
+const MAX_HISTORY_TURNS = 20
+
 const SUGGESTED_QUESTIONS = [
   'Should I start Christian McCaffrey this week?',
   'Compare Puka Nacua and Nico Collins for my flex',
@@ -33,7 +36,15 @@ function App() {
   }, [messages])
 
   async function handleSend(message, mentionedPlayers) {
-    const history = messages.map(({ role, content }) => ({ role, content }))
+    // Error bubbles are UI-only (not something the model said), and the backend
+    // rejects more than MAX_HISTORY_TURNS turns, so send only the most recent
+    // real exchanges.
+    const history = messages
+      .filter((m) => !m.error)
+      .slice(-MAX_HISTORY_TURNS)
+      .map(({ role, content }) => ({ role, content }))
+    // Trimming can cut mid-exchange; keep the conversation starting on a user turn.
+    while (history.length && history[0].role !== 'user') history.shift()
     setMessages((prev) => [...prev, { role: 'user', content: message }])
     setSubmitting(true)
     try {
