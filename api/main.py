@@ -9,7 +9,9 @@ assembly, the Anthropic key - stays server-side in the pipeline modules.
 """
 from __future__ import annotations
 
+import logging
 import os
+import time
 
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
@@ -18,6 +20,8 @@ import anthropic
 import pydantic
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, StringConstraints
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -57,6 +61,14 @@ DATA_UNAVAILABLE_DETAIL = "Player data is unavailable; try again later."
 CHAT_RATE_LIMIT = "30/hour"
 
 load_dotenv()
+
+# Cloud Run ships anything written to stdout/stderr to Cloud Logging, so plain
+# stdlib logging is enough - no client library needed. LOG_LEVEL overrides.
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger("ffw.api")
 
 
 def _client_ip(request: Request) -> str:
@@ -128,6 +140,41 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """One line per request: method, path, status, latency."""
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("%s %s -> unhandled error", request.method, request.url.path)
+        raise
+    logger.info(
+        "%s %s -> %d (%.0f ms)",
+        request.method, request.url.path, response.status_code,
+        (time.perf_counter() - start) * 1000,
+    )
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def log_validation_error(request: Request, exc: RequestValidationError):
+    """Log *which* field failed validation before returning FastAPI's usual 422.
+
+    Only loc/type/msg are logged, never the offending input - request bodies
+    carry user chat text and can be large.
+    """
+    logger.warning(
+        "422 on %s %s: %s",
+        request.method, request.url.path,
+        [
+            {"loc": err.get("loc"), "type": err.get("type"), "msg": err.get("msg")}
+            for err in exc.errors()
+        ],
+    )
+    return await request_validation_exception_handler(request, exc)
 
 
 class ChatTurn(BaseModel):
@@ -227,6 +274,7 @@ def scoring_rules_endpoint(request: Request, rules_request: ScoringRulesRequest)
             _SCORING_PRESETS[rules_request.base_hint], rules_request.custom_description
         )
     except pydantic.ValidationError as exc:
+        logger.warning("custom scoring parse produced invalid rules: %s", exc)
         # The LLM's output didn't validate as a ScoringRules (e.g. an out-of-range
         # weight) - the caller's description is the likely cause, not the server.
         raise HTTPException(
@@ -235,6 +283,7 @@ def scoring_rules_endpoint(request: Request, rules_request: ScoringRulesRequest)
             "try being more specific.",
         ) from exc
     except anthropic.APIError as exc:
+        logger.error("custom scoring parse failed calling Anthropic: %r", exc)
         # Anthropic API timeout/outage/error - nothing the caller can fix by
         # retrying their input, so signal it as an upstream failure instead.
         raise HTTPException(
@@ -253,6 +302,14 @@ def chat_endpoint(request: Request, chat_request: ChatRequest) -> ChatResponse:
     reads the caller's address off it - the parameter name `request` is what
     `get_remote_address` expects to find.
     """
+    logger.info(
+        "chat request: message_len=%d mentioned=%d week=%s season=%s "
+        "history_turns=%d history_lens=%s custom_scoring=%s",
+        len(chat_request.message), len(chat_request.mentioned_players),
+        chat_request.week, chat_request.season, len(chat_request.history),
+        [(turn.role, len(turn.content)) for turn in chat_request.history],
+        chat_request.scoring_rules is not None,
+    )
     try:
         result = chat(
             chat_request.message,
@@ -263,22 +320,32 @@ def chat_endpoint(request: Request, chat_request: ChatRequest) -> ChatResponse:
             scoring_rules=chat_request.scoring_rules,
         )
     except NoPlayersFoundError as exc:
+        logger.info("chat failed with NoPlayersFoundError: %s", exc)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except PlayerNotFoundError as exc:
+        logger.info("chat failed with PlayerNotFoundError: %s", exc)
         # Unknown player or a week the data doesn't cover: the caller's input is
         # wrong, not the server - 404 rather than a 500 stack trace.
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except DataUnavailableError as exc:
+        logger.error("chat failed with DataUnavailableError: %s", exc)
         # The refresh job hasn't populated data/ - nothing the caller can fix, and
         # the underlying message names server paths, so don't echo it back.
         raise HTTPException(status_code=503, detail=DATA_UNAVAILABLE_DETAIL) from exc
     except FileNotFoundError as exc:
+        logger.error("chat failed with FileNotFoundError: %s", exc)
         # Missing local file (GCS sync failed, or hasn't run yet) - same outage
         # signal as DataUnavailableError, just from a different failure mode.
         raise HTTPException(status_code=503, detail=DATA_UNAVAILABLE_DETAIL) from exc
     except DecisionError as exc:
+        logger.warning("chat failed with DecisionError: %s", exc)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    logger.info(
+        "chat ok: players=%s week=%d sources=%d recommendation=%s answer_len=%d",
+        result.players_discussed, result.week, len(result.sources),
+        result.recommendation is not None, len(result.answer),
+    )
     return ChatResponse(
         answer=result.answer,
         sources=[
