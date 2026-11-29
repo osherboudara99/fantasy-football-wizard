@@ -507,3 +507,198 @@
 .social-icon:focus-visible {
   color: var(--pylon);
 }
+
+/* Decision card - the one loud element. Start is set like a stadium sign on
+   pylon orange; bench is deliberately recessive beside it. */
+
+.decision-card {
+  margin-top: 22px;
+}
+
+.verdict {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  border: 2px solid var(--chalk);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.verdict-start,
+.verdict-bench {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px 12px;
+}
+
+.verdict-start {
+  color: var(--pylon-ink);
+  background: var(--pylon);
+}
+
+.verdict-bench {
+  color: var(--chalk-dim);
+  border-left: 2px solid var(--chalk);
+}
+
+.verdict-tag {
+  font-size: var(--step--1);
+  font-weight: 700;
+}
+
+.verdict-name {
+  font-family: var(--display);
+  font-weight: 900;
+  font-variation-settings: 'opsz' 72;
+  line-height: 0.95;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.verdict-start .verdict-name {
+  font-size: var(--step-4);
+}
+
+.verdict-bench .verdict-name {
+  font-size: var(--step-2);
+  font-weight: 700;
+}
+
+@media (max-width: 480px) {
+  .verdict {
+    grid-template-columns: 1fr;
+  }
+
+  .verdict-bench {
+    border-left: none;
+    border-top: 2px solid var(--chalk);
+  }
+
+  .verdict-start .verdict-name {
+    font-size: 2.25rem;
+  }
+}
+
+.yardage {
+  margin-top: 18px;
+}
+
+.yardage-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: var(--step--1);
+  color: var(--chalk-dim);
+}
+
+.yardage-value {
+  font: 800 var(--step-1) / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--chalk);
+}
+
+/* The strip: turf with a chalk tick every 10%, a solid chalk "gain" up to
+   the confidence, and the ball sitting on the spot. */
+.yardage-track {
+  position: relative;
+  height: 18px;
+  background:
+    repeating-linear-gradient(
+      to right,
+      color-mix(in srgb, var(--chalk) 35%, transparent) 0 1px,
+      transparent 1px 10%
+    ),
+    var(--field-deep);
+  border: 1px solid var(--turf-line);
+  border-radius: 3px;
+}
+
+.yardage-gain {
+  position: absolute;
+  inset: 7px auto 7px 0;
+  width: calc(var(--pct) * 1%);
+  background: var(--chalk);
+  animation: yardage-advance 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.yardage-ball {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--pct) * 1%);
+  width: 22px;
+  height: 14px;
+  translate: -50% -50%;
+  fill: var(--pylon);
+  stroke: var(--chalk);
+  stroke-width: 1.2;
+  animation: yardage-ball-advance 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* The single orchestrated motion: when a call lands, the ball advances from
+   the goal line to its spot. Reduced-motion collapses it (index.css). */
+@keyframes yardage-advance {
+  from {
+    width: 0;
+  }
+}
+
+@keyframes yardage-ball-advance {
+  from {
+    left: 0;
+  }
+}
+
+.factors {
+  margin-top: 18px;
+}
+
+.factors h3 {
+  margin-bottom: 6px;
+  font-size: var(--step-1);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.factors ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.factors li {
+  position: relative;
+  padding: 4px 0 4px 22px;
+}
+
+.factors li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0.95em;
+  width: 9px;
+  height: 2px;
+  background: var(--chalk);
+}
+
+.factors.risk h3 {
+  color: var(--flag);
+}
+
+.factors.risk li::before {
+  content: none;
+}
+
+.flag-icon {
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 13px;
+  height: 15px;
+  fill: var(--flag);
+  stroke: var(--flag);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
