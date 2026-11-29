@@ -64,7 +64,7 @@ export default function ChatInput({ players, onSend, disabled }) {
       <textarea
         aria-label="Your question"
         value={text}
-        placeholder="Ask about a player, a start/sit call, or a trade. Type @ to pick a player."
+        placeholder="Ask a question. Type @ to pick a player."
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.shiftKey) {

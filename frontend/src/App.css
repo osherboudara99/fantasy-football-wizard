@@ -4,7 +4,7 @@
 
 .app {
   --gutter: 20px;
-  max-width: 720px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 0 var(--gutter);
   min-height: 100vh;
@@ -27,13 +27,6 @@
         transparent 46px 48px
       )
       right / 10px 100% no-repeat;
-}
-
-@media (max-width: 640px) {
-  .app {
-    --gutter: 16px;
-    background: none;
-  }
 }
 
 /* Scorebug header: the brand plus the two pieces of game state that change
@@ -89,7 +82,8 @@
 
 .week-field input {
   width: 64px;
-  padding: 4px 8px;
+  height: 30px;
+  padding: 0 8px;
   font: 700 var(--step-1) / 1 var(--display);
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -140,7 +134,8 @@
 }
 
 .scoring-option {
-  padding: 6px 11px;
+  height: 30px;
+  padding: 0 11px;
   font: 600 var(--step--1) / 1.2 var(--body);
   color: var(--chalk-dim);
   background: transparent;
@@ -446,7 +441,9 @@
 }
 
 .chat-input button[type='submit']:disabled {
-  opacity: 0.45;
+  color: var(--chalk-dim);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--turf-line);
   cursor: not-allowed;
 }
 
@@ -701,4 +698,45 @@
   stroke: var(--flag);
   stroke-width: 1.4;
   stroke-linejoin: round;
+}
+
+/* Phone layout - kept last so it overrides the base rules above at equal
+   specificity. */
+
+@media (max-width: 640px) {
+  .app {
+    --gutter: 16px;
+    background: none;
+  }
+
+  .scorebug {
+    gap: 10px;
+    padding-block: 12px;
+  }
+
+  .wordmark {
+    font-size: var(--step-1);
+  }
+
+  .ball-mark {
+    width: 24px;
+    height: 24px;
+  }
+
+  .scorebug-controls {
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+
+  .scoring-option {
+    padding: 0 8px;
+  }
+
+  .week-field {
+    gap: 6px;
+  }
+
+  .week-field input {
+    width: 52px;
+  }
 }
