@@ -28,6 +28,24 @@ const SUGGESTED_QUESTIONS = [
   "Is now a good time to trade for Ja'Marr Chase?",
 ]
 
+// The football from the favicon, drawn in chalk + pylon so it sits on the field.
+function BallMark() {
+  return (
+    <svg className="ball-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <g transform="rotate(-28 16 16)">
+        <ellipse cx="16" cy="16" rx="13" ry="7.5" fill="var(--pylon)" />
+        <path d="M5 16h22" stroke="var(--pylon-ink)" strokeWidth="1.2" />
+        <path
+          d="M12.5 13v6M16 12.3v7.4M19.5 13v6"
+          stroke="var(--chalk)"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      </g>
+    </svg>
+  )
+}
+
 function App() {
   const [players, setPlayers] = useState([])
   const [playersError, setPlayersError] = useState(null)
@@ -87,23 +105,20 @@ function App() {
 
   return (
     <div className="app">
-      <header>
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">🏈</span>
-          <div className="brand-text">
-            <h1>Fantasy Football Wizard</h1>
-            <p className="subtitle">Ask about start/sit, trades, or any player.</p>
-          </div>
-        </div>
-        <div className="header-controls">
+      <header className="scorebug">
+        <h1 className="wordmark">
+          <BallMark />
+          Fantasy Football Wizard
+        </h1>
+        <div className="scorebug-controls">
           <ScoringSettings onRulesChange={setScoringRules} />
-          <label className="week-label" title="Optional — defaults to the upcoming week">
+          <label className="week-field" title="Leave empty for the upcoming week">
             Week
             <input
               type="number"
               min="1"
               max="22"
-              placeholder="auto"
+              placeholder="Next"
               value={week}
               onChange={(e) => setWeek(e.target.value)}
             />
@@ -111,15 +126,19 @@ function App() {
         </div>
       </header>
 
-      {playersError && <p className="error">Couldn't load players: {playersError}</p>}
+      {playersError && (
+        <p className="error">Player search is unavailable: {playersError}. You can still type names.</p>
+      )}
 
-      <div className="message-list">
+      <main className="message-list">
         {messages.length === 0 && (
-          <div className="empty-state">
-            <span className="empty-state-mark" aria-hidden="true">🏈</span>
-            <h2>Ask your first question</h2>
-            <p>Get a start/sit call backed by real stats, news, and the reasoning behind it.</p>
-            <div className="suggestion-chips">
+          <section className="kickoff">
+            <h2>Who should you start this week?</h2>
+            <p>
+              Ask about a start/sit call, a trade, or one player. Answers use this week&apos;s
+              stats, injury reports, and news, with the sources listed.
+            </p>
+            <div className="play-calls">
               {SUGGESTED_QUESTIONS.map((question) => (
                 <button
                   key={question}
@@ -131,13 +150,18 @@ function App() {
                 </button>
               ))}
             </div>
-          </div>
+          </section>
         )}
         {messages.map((message, i) => (
           <MessageBubble key={i} {...message} />
         ))}
+        {submitting && (
+          <p className="huddle" role="status">
+            Reading stats and news…
+          </p>
+        )}
         <div ref={scrollRef} />
-      </div>
+      </main>
 
       <ChatInput players={players} onSend={handleSend} disabled={submitting} />
 

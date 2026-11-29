@@ -13,7 +13,7 @@ export default function MessageBubble({ role, content, sources, recommendation, 
 
       {!isUser && !error && context && (
         <details className="debug-view">
-          <summary>Show injected context</summary>
+          <summary>Show the data behind this answer</summary>
           <pre>{context}</pre>
         </details>
       )}

@@ -1,384 +1,662 @@
+/* Layout: one left-aligned column on the field. The column's two edges carry
+   faint sideline hash marks (the field texture); everything else stays quiet
+   so the decision card can be the one loud element. */
+
 .app {
-  max-width: 640px;
+  --gutter: 20px;
+  max-width: 780px;
   margin: 0 auto;
-  padding: 20px 20px 16px;
+  padding: 0 var(--gutter);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  /* Hash marks: short chalk ticks every 48px down both column edges. */
+  background:
+    repeating-linear-gradient(
+        to bottom,
+        transparent 0 44px,
+        color-mix(in srgb, var(--chalk) 14%, transparent) 44px 46px,
+        transparent 46px 48px
+      )
+      left / 10px 100% no-repeat,
+    repeating-linear-gradient(
+        to bottom,
+        transparent 0 44px,
+        color-mix(in srgb, var(--chalk) 14%, transparent) 44px 46px,
+        transparent 46px 48px
+      )
+      right / 10px 100% no-repeat;
 }
 
-header {
+/* Scorebug header: the brand plus the two pieces of game state that change
+   every answer - scoring format and week - like a broadcast score strip. */
+
+.scorebug {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px 20px;
-  padding-bottom: 16px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  background: var(--bg);
-  z-index: 5;
+  gap: 12px 24px;
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 14px var(--gutter);
+  background: var(--field-deep);
+  border-bottom: 2px solid var(--chalk);
 }
 
-.brand {
+.wordmark {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  font-size: var(--step-2);
+  font-weight: 900;
+  font-variation-settings: 'opsz' 72;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.brand-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  font-size: 19px;
-  line-height: 1;
-  background: var(--flag-bg);
-  border-radius: 10px;
+.ball-mark {
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
 }
 
-.brand-text h1 {
-  font-size: 20px;
-  font-weight: 700;
-  margin: 0;
-  letter-spacing: -0.01em;
-}
-
-.subtitle {
-  margin-top: 2px;
-  font-size: 13px;
-  color: var(--text);
-}
-
-.header-controls {
+.scorebug-controls {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
-input[type='number'] {
-  font: inherit;
-  font-family: var(--mono);
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--turf-panel);
-  color: var(--text-h);
-}
-
-input:focus,
-textarea:focus,
-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.week-label {
+.week-field {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
-  flex-shrink: 0;
+  font-size: var(--step--1);
+  color: var(--chalk-dim);
 }
 
-.week-label input {
-  width: 56px;
+.week-field input {
+  width: 64px;
+  height: 30px;
+  padding: 0 8px;
+  font: 700 var(--step-1) / 1 var(--display);
+  font-variant-numeric: tabular-nums;
   text-align: center;
+  color: var(--chalk);
+  background: var(--field);
+  border: 1px solid var(--turf-line);
+  border-radius: 4px;
+  -moz-appearance: textfield;
 }
 
-/* The native up/down spinner overlapped short placeholder text at this
-   width - this is a rare/optional field, not a stepper people click. */
-.week-label input::-webkit-inner-spin-button,
-.week-label input::-webkit-outer-spin-button {
+.week-field input::placeholder {
+  font-family: var(--body);
+  font-size: var(--step--1);
+  font-weight: 500;
+  color: var(--chalk-dim);
+}
+
+/* The native spinner overlaps the value at this width; it's an optional
+   field people type into, not a stepper. */
+.week-field input::-webkit-inner-spin-button,
+.week-field input::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
 
-.week-label input[type='number'] {
-  -moz-appearance: textfield;
-}
-
-.error {
-  color: var(--danger);
-  font-size: 14px;
-}
+/* Scoring format: a segmented control. The active segment is solid chalk -
+   it's state, not a call to act, so it doesn't take the pylon accent. */
 
 .scoring-settings {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 8px;
 }
+
 .scoring-settings-label {
-  font-size: 12px;
-  color: var(--text);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
+
 .scoring-options {
   display: flex;
-  gap: 0.3rem;
+  border: 1px solid var(--turf-line);
+  border-radius: 4px;
+  overflow: hidden;
 }
+
 .scoring-option {
-  font: inherit;
-  font-size: 13px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
+  height: 30px;
+  padding: 0 11px;
+  font: 600 var(--step--1) / 1.2 var(--body);
+  color: var(--chalk-dim);
   background: transparent;
-  color: var(--text);
+  border: none;
   cursor: pointer;
 }
-.scoring-option.active {
-  background: var(--accent);
-  color: #1a1206;
-  border-color: var(--accent);
-  font-weight: 600;
+
+.scoring-option + .scoring-option {
+  border-left: 1px solid var(--turf-line);
 }
+
+.scoring-option:hover:not(:disabled) {
+  color: var(--chalk);
+}
+
+.scoring-option.active {
+  color: var(--field-deep);
+  background: var(--chalk);
+}
+
+.scoring-option:disabled {
+  cursor: wait;
+}
+
 .scoring-custom {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  max-width: 320px;
+  gap: 8px;
+  width: min(320px, 100%);
+  padding: 12px;
+  background: var(--field);
+  border: 1px solid var(--turf-line);
+  border-radius: 4px;
 }
+
 .scoring-custom select,
 .scoring-custom textarea {
   font: inherit;
+  font-size: var(--step--1);
   padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--turf-panel);
-  color: var(--text-h);
+  color: var(--chalk);
+  background: var(--field-deep);
+  border: 1px solid var(--turf-line);
+  border-radius: 4px;
 }
+
+.scoring-custom button {
+  align-self: flex-start;
+  padding: 6px 14px;
+  font: 700 var(--step--1) / 1.2 var(--body);
+  color: var(--pylon-ink);
+  background: var(--pylon);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.scoring-custom button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .scoring-pending-note {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text);
+  font-size: var(--step--1);
+  color: var(--chalk-dim);
 }
 
-.app-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 14px 0 4px;
-  margin-top: 4px;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--text);
-}
-
-.social-icon {
-  display: inline-flex;
-  color: var(--text);
-}
-
-.social-icon:hover,
-.social-icon:focus-visible {
-  color: var(--accent);
+.error {
+  margin-top: 12px;
+  font-size: var(--step--1);
+  color: var(--foul);
 }
 
 /* Message list */
 
 .message-list {
   flex: 1;
-  /* Without this, a flex child's default min-height (content-based) prevents
-     it from ever shrinking below its content, so overflow-y: auto never
-     kicks in - the whole page grows and scrolls instead of just this list. */
+  /* A flex child's default min-height is its content, which would stop
+     overflow-y from ever engaging - the page would grow instead. */
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 8px 0 20px;
+  gap: 28px;
+  padding: 32px 0;
   overflow-y: auto;
 }
 
-.empty-state {
-  flex: 1;
+/* Kickoff: the empty state is the page's hero - the question every manager
+   asks on game day, set big in the stadium face. */
+
+.kickoff {
+  margin: auto 0;
+  padding: 24px 0;
+}
+
+.kickoff h2 {
+  max-width: 14ch;
+  font-size: clamp(2.5rem, 9vw, 4.25rem);
+  font-weight: 900;
+  font-variation-settings: 'opsz' 72;
+  line-height: 0.92;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+}
+
+.kickoff > p {
+  max-width: 52ch;
+  margin-top: 18px;
+  color: var(--chalk-dim);
+}
+
+.play-calls {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 8px;
-  padding: 32px 16px;
-  color: var(--text);
+  margin-top: 28px;
+  border-top: 1px solid var(--turf-line);
 }
 
-.empty-state-mark {
-  font-size: 34px;
-  margin-bottom: 6px;
-}
-
-.empty-state h2 {
-  font-size: 18px;
-  margin: 0;
-}
-
-.empty-state p {
-  max-width: 36ch;
-  font-size: 14px;
-}
-
-.suggestion-chips {
+.play-calls button {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  width: 100%;
-  max-width: 420px;
-}
-
-.suggestion-chips button {
-  font: inherit;
-  font-size: 13.5px;
-  width: 100%;
-  padding: 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--turf-panel);
-  color: var(--text-h);
-  cursor: pointer;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 4px;
+  font: 500 var(--step-0) / 1.4 var(--body);
   text-align: left;
-  transition: border-color 0.15s ease;
+  color: var(--chalk);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--turf-line);
+  cursor: pointer;
 }
 
-.suggestion-chips button:hover,
-.suggestion-chips button:focus-visible {
-  border-color: var(--accent);
+/* A chalk play-arrow: the suggestion is a play you can call. */
+.play-calls button::before {
+  content: '';
+  flex-shrink: 0;
+  width: 0;
+  height: 0;
+  border-left: 7px solid var(--pylon);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  transform: translateY(-1px);
 }
 
-.suggestion-chips button:disabled {
+.play-calls button:hover:not(:disabled) {
+  background: var(--field-raised);
+}
+
+.play-calls button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
+/* Messages: the manager's question is a chalkboard note on the right; the
+   answer is the main text of the page, ruled on the left like a sideline. */
+
 .message {
-  max-width: 85%;
-  padding: 14px 16px;
-  border-radius: 10px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .message-content {
-  color: var(--text-h);
   white-space: pre-wrap;
 }
 
 .message-user {
   align-self: flex-end;
-  background: var(--accent-bg);
-  border-bottom-right-radius: 3px;
+  max-width: 80%;
+  padding: 10px 14px;
+  color: var(--field-deep);
+  background: var(--chalk);
+  border-radius: 10px 10px 2px 10px;
+  font-weight: 500;
 }
 
 .message-assistant {
-  align-self: flex-start;
-  background: var(--turf-panel);
-  border-left: 3px solid var(--line);
-  border-radius: 4px 10px 10px 4px;
+  align-self: stretch;
+  max-width: 64ch;
+  padding-left: 18px;
+  border-left: 2px solid var(--chalk);
 }
 
 .message-error {
-  border-left-color: var(--danger);
-  color: var(--danger);
+  border-left-color: var(--foul);
 }
 
-/* Decision card - nested inside an assistant bubble, so it uses a divider
-   rather than its own bordered box (avoids a box-in-a-box look). */
+.message-error .message-content {
+  color: var(--foul);
+}
+
+.huddle {
+  padding-left: 18px;
+  border-left: 2px solid var(--turf-line);
+  color: var(--chalk-dim);
+  font-size: var(--step--1);
+}
+
+/* Sources + debug context: secondary, collapsed by default. */
+
+.source-list,
+.debug-view {
+  margin-top: 14px;
+  font-size: var(--step--1);
+}
+
+.source-list summary,
+.debug-view summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--chalk-dim);
+}
+
+.source-list summary:hover,
+.debug-view summary:hover {
+  color: var(--chalk);
+}
+
+.source-list ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-list li {
+  padding: 6px 0;
+  border-top: 1px solid var(--turf-line);
+}
+
+.source-list a {
+  color: var(--chalk);
+  text-decoration-color: var(--pylon);
+  text-underline-offset: 3px;
+}
+
+.source-meta {
+  display: block;
+  color: var(--chalk-dim);
+}
+
+.debug-view pre {
+  margin-top: 8px;
+  padding: 12px;
+  max-height: 400px;
+  overflow: auto;
+  font: 12px/1.5 var(--code);
+  white-space: pre-wrap;
+  color: var(--chalk-dim);
+  background: var(--field-deep);
+  border-radius: 4px;
+}
+
+/* Chat input */
+
+.chat-input {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 14px var(--gutter);
+  background: var(--field-deep);
+  border-top: 2px solid var(--chalk);
+}
+
+.chat-input textarea {
+  flex: 1;
+  min-height: 46px;
+  max-height: 160px;
+  padding: 11px 14px;
+  font: inherit;
+  color: var(--chalk);
+  background: var(--field);
+  border: 1px solid var(--turf-line);
+  border-radius: 6px;
+  resize: none;
+}
+
+.chat-input textarea::placeholder {
+  color: var(--chalk-dim);
+}
+
+.chat-input textarea:focus-visible {
+  outline: none;
+  border-color: var(--chalk);
+}
+
+.chat-input button[type='submit'] {
+  min-height: 46px;
+  padding: 0 22px;
+  font: 800 var(--step-1) / 1 var(--display);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--pylon-ink);
+  background: var(--pylon);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chat-input button[type='submit']:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+.chat-input button[type='submit']:disabled {
+  color: var(--chalk-dim);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--turf-line);
+  cursor: not-allowed;
+}
+
+.mention-suggestions {
+  position: absolute;
+  bottom: 100%;
+  left: var(--gutter);
+  right: var(--gutter);
+  margin: 0 0 8px;
+  padding: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--field-deep);
+  border: 1px solid var(--chalk);
+  border-radius: 6px;
+  z-index: 10;
+}
+
+.mention-suggestions li button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--chalk);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.mention-suggestions li button:hover,
+.mention-suggestions li button:focus-visible {
+  background: var(--field-raised);
+}
+
+/* Footer */
+
+.app-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 0 12px;
+  background: var(--field-deep);
+  margin: 0 calc(var(--gutter) * -1);
+  font-size: var(--step--1);
+  color: var(--chalk-dim);
+}
+
+.social-icon {
+  display: inline-flex;
+  color: var(--chalk-dim);
+}
+
+.social-icon:hover,
+.social-icon:focus-visible {
+  color: var(--pylon);
+}
+
+/* Decision card - the one loud element. Start is set like a stadium sign on
+   pylon orange; bench is deliberately recessive beside it. */
 
 .decision-card {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  margin-top: 22px;
 }
 
 .verdict {
-  display: flex;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  border: 2px solid var(--chalk);
+  border-radius: 6px;
+  overflow: hidden;
 }
 
 .verdict-start,
 .verdict-bench {
-  flex: 1;
-  padding: 12px;
-  border-radius: 6px;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px 12px;
 }
 
 .verdict-start {
-  background: var(--start-bg);
-  border-left: 3px solid var(--start);
-  color: var(--text-h);
+  color: var(--pylon-ink);
+  background: var(--pylon);
 }
 
 .verdict-bench {
-  border: 1px dashed var(--border);
-  color: var(--text);
+  color: var(--chalk-dim);
+  border-left: 2px solid var(--chalk);
 }
 
 .verdict-tag {
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 4px;
-}
-
-.verdict-start .verdict-tag {
-  color: var(--start);
+  font-size: var(--step--1);
+  font-weight: 700;
 }
 
 .verdict-name {
-  display: block;
-  font-size: 17px;
-  font-weight: 600;
+  font-family: var(--display);
+  font-weight: 900;
+  font-variation-settings: 'opsz' 72;
+  line-height: 0.95;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
-.confidence {
-  margin-top: 16px;
+.verdict-start .verdict-name {
+  font-size: var(--step-4);
 }
 
-.confidence-label {
+.verdict-bench .verdict-name {
+  font-size: var(--step-2);
+  font-weight: 700;
+}
+
+@media (max-width: 480px) {
+  .verdict {
+    grid-template-columns: 1fr;
+  }
+
+  .verdict-bench {
+    border-left: none;
+    border-top: 2px solid var(--chalk);
+  }
+
+  .verdict-start .verdict-name {
+    font-size: 2.25rem;
+  }
+}
+
+.yardage {
+  margin-top: 18px;
+}
+
+.yardage-label {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-h);
-  margin-bottom: 6px;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: var(--step--1);
+  color: var(--chalk-dim);
 }
 
-.confidence-label span:last-child {
-  font-family: var(--mono);
-  font-weight: 600;
+.yardage-value {
+  font: 800 var(--step-1) / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--chalk);
 }
 
-.confidence-track {
-  height: 6px;
+/* The strip: turf with a chalk tick every 10%, a solid chalk "gain" up to
+   the confidence, and the ball sitting on the spot. */
+.yardage-track {
+  position: relative;
+  height: 18px;
+  background:
+    repeating-linear-gradient(
+      to right,
+      color-mix(in srgb, var(--chalk) 35%, transparent) 0 1px,
+      transparent 1px 10%
+    ),
+    var(--field-deep);
+  border: 1px solid var(--turf-line);
   border-radius: 3px;
-  background: var(--line);
-  overflow: hidden;
 }
 
-.confidence-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 3px;
+.yardage-gain {
+  position: absolute;
+  inset: 7px auto 7px 0;
+  width: calc(var(--pct) * 1%);
+  background: var(--chalk);
+  animation: yardage-advance 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.yardage-ball {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--pct) * 1%);
+  width: 22px;
+  height: 14px;
+  translate: -50% -50%;
+  fill: var(--pylon);
+  stroke: var(--chalk);
+  stroke-width: 1.2;
+  animation: yardage-ball-advance 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* The single orchestrated motion: when a call lands, the ball advances from
+   the goal line to its spot. Reduced-motion collapses it (index.css). */
+@keyframes yardage-advance {
+  from {
+    width: 0;
+  }
+}
+
+@keyframes yardage-ball-advance {
+  from {
+    left: 0;
+  }
 }
 
 .factors {
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .factors h3 {
-  font-size: 13px;
-  font-weight: 600;
-  margin: 0 0 6px;
-  color: var(--text-h);
+  margin-bottom: 6px;
+  font-size: var(--step-1);
+  font-weight: 800;
+  text-transform: uppercase;
 }
 
 .factors ul {
@@ -389,162 +667,76 @@ button:focus-visible {
 
 .factors li {
   position: relative;
-  padding-left: 18px;
-  margin-bottom: 4px;
+  padding: 4px 0 4px 22px;
 }
 
 .factors li::before {
   content: '';
   position: absolute;
-  left: 2px;
-  top: 8px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--start);
-}
-
-.factors.risk li::before {
-  background: var(--danger);
-  border-radius: 1px;
+  left: 3px;
+  top: 0.95em;
+  width: 9px;
+  height: 2px;
+  background: var(--chalk);
 }
 
 .factors.risk h3 {
-  color: var(--danger);
+  color: var(--flag);
 }
 
-/* Sources */
-
-.source-list {
-  margin-top: 12px;
-  font-size: 13px;
+.factors.risk li::before {
+  content: none;
 }
 
-.source-list summary {
-  cursor: pointer;
-  color: var(--text);
-}
-
-.source-list ul {
-  margin: 8px 0 0;
-  padding-left: 18px;
-}
-
-.source-list li {
-  margin-bottom: 4px;
-}
-
-.source-list a {
-  color: var(--accent);
-}
-
-.source-meta {
-  color: var(--text);
-}
-
-/* Debug view */
-
-.debug-view {
-  margin-top: 12px;
-  font-size: 13px;
-}
-
-.debug-view summary {
-  cursor: pointer;
-  color: var(--text);
-}
-
-.debug-view pre {
-  margin-top: 8px;
-  padding: 12px;
-  background: var(--turf);
-  border-radius: 8px;
-  white-space: pre-wrap;
-  font-family: var(--mono);
-  font-size: 12px;
-  max-height: 400px;
-  overflow-y: auto;
-}
-
-/* Chat input */
-
-.chat-input {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-  padding: 12px 0;
-  background: var(--bg);
-  border-top: 1px solid var(--border);
-}
-
-.chat-input textarea {
-  flex: 1;
-  font: inherit;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--turf-panel);
-  color: var(--text-h);
-  resize: none;
-  min-height: 44px;
-  max-height: 160px;
-}
-
-.chat-input button[type='submit'] {
-  font: inherit;
-  font-weight: 600;
-  padding: 10px 20px;
-  border: none;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #1a1206;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: filter 0.15s ease;
-}
-
-.chat-input button[type='submit']:not(:disabled):hover {
-  filter: brightness(1.08);
-}
-
-.chat-input button[type='submit']:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.mention-suggestions {
+.flag-icon {
   position: absolute;
-  bottom: 100%;
   left: 0;
-  right: 0;
-  margin: 0 0 8px;
-  padding: 6px;
-  list-style: none;
-  background: var(--turf-panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-  max-height: 220px;
-  overflow-y: auto;
-  z-index: 10;
+  top: 0.55em;
+  width: 13px;
+  height: 15px;
+  fill: var(--flag);
+  stroke: var(--flag);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
 }
 
-.mention-suggestions li button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  font: inherit;
-  color: var(--text-h);
-  cursor: pointer;
-}
+/* Phone layout - kept last so it overrides the base rules above at equal
+   specificity. */
 
-.mention-suggestions li button:hover,
-.mention-suggestions li button:focus-visible {
-  background: var(--line);
+@media (max-width: 640px) {
+  .app {
+    --gutter: 16px;
+    background: none;
+  }
+
+  .scorebug {
+    gap: 10px;
+    padding-block: 12px;
+  }
+
+  .wordmark {
+    font-size: var(--step-1);
+  }
+
+  .ball-mark {
+    width: 24px;
+    height: 24px;
+  }
+
+  .scorebug-controls {
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+
+  .scoring-option {
+    padding: 0 8px;
+  }
+
+  .week-field {
+    gap: 6px;
+  }
+
+  .week-field input {
+    width: 52px;
+  }
 }

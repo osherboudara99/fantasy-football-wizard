@@ -62,8 +62,9 @@ export default function ChatInput({ players, onSend, disabled }) {
         </ul>
       )}
       <textarea
+        aria-label="Your question"
         value={text}
-        placeholder="Ask about start/sit, trades, or any player... (@ to mention)"
+        placeholder="Ask a question. Type @ to pick a player."
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.shiftKey) {
@@ -74,7 +75,7 @@ export default function ChatInput({ players, onSend, disabled }) {
         disabled={disabled}
       />
       <button type="submit" disabled={disabled || !text.trim()}>
-        {disabled ? 'Thinking…' : 'Send'}
+        Send
       </button>
     </form>
   )

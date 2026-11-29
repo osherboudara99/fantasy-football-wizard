@@ -1,68 +1,42 @@
-/* "Night game" token system - a scoreboard under the lights, not a generic
-   dark SaaS theme: deep turf green rather than neutral black, one warm
-   stadium-light accent, and a mono face reserved for real stat digits
-   (confidence %, week number, points) rather than decorative labels. */
+/* "Game day" token system. The page is the field itself - real turf green,
+   not a tinted near-black - with chalk for type and painted lines. Exactly
+   two accents, each borrowed from something on a football field and each
+   with one job:
+     pylon orange  - the end-zone pylon: the call to act (Send, Start, links)
+     flag yellow   - the penalty flag: risk, and nothing else
+   One fixed theme: a field doesn't have a light mode. */
 :root {
-  --turf: #f4f6f3;
-  --turf-panel: #ffffff;
-  --chalk: #142019;
-  --chalk-dim: #5c6b63;
-  --line: #dce3de;
-  --field-bg: #eef1ec;
-  --flag: #b5750a;
-  --flag-bg: rgba(181, 117, 10, 0.1);
-  --go: #1a9c53;
-  --go-bg: rgba(26, 156, 83, 0.1);
-  --foul: #d1293d;
-  --foul-bg: rgba(209, 41, 61, 0.08);
+  --field: #0e3b29;
+  --field-deep: #0a2e20;
+  --field-raised: #134a34;
+  --turf-line: #2c5a45;
+  --chalk: #f1f3ec;
+  --chalk-dim: #a9bbb0;
+  --pylon: #ff6a13;
+  --pylon-ink: #2a1203;
+  --flag: #f7c51e;
+  --foul: #ff8a7a;
 
-  /* Back-compat aliases used throughout the existing component CSS. */
-  --text: var(--chalk-dim);
-  --text-h: var(--chalk);
-  --bg: var(--turf);
-  --border: var(--line);
-  --accent: var(--flag);
-  --accent-bg: var(--flag-bg);
-  --start: var(--go);
-  --start-bg: var(--go-bg);
-  --bench: var(--chalk-dim);
-  --bench-bg: rgba(92, 107, 99, 0.08);
-  --danger: var(--foul);
+  --display: 'Big Shoulders', 'Arial Narrow', sans-serif;
+  --body: 'Archivo', system-ui, 'Segoe UI', sans-serif;
+  --code: ui-monospace, 'Cascadia Mono', Consolas, monospace;
 
-  --sans: 'Space Grotesk', system-ui, 'Segoe UI', sans-serif;
-  --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  /* Type scale: 16px base, ~1.25 ratio for UI, with one big jump reserved
+     for the display moments (empty-state headline, the Start verdict). */
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-4: 2.75rem;
 
-  font: 18px/145% var(--sans);
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  font: 400 var(--step-0) / 1.55 var(--body);
+  color: var(--chalk);
+  background: var(--field);
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 640px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --turf: #0d1613;
-    --turf-panel: #16211c;
-    --chalk: #f1f3ee;
-    --chalk-dim: #8b9992;
-    --line: #273530;
-    --field-bg: #16211c;
-    --flag: #ffb020;
-    --flag-bg: rgba(255, 176, 32, 0.14);
-    --go: #4ade80;
-    --go-bg: rgba(74, 222, 128, 0.12);
-    --foul: #ff6b6b;
-    --foul-bg: rgba(255, 107, 107, 0.1);
-
-    --bench-bg: rgba(139, 153, 146, 0.1);
-  }
 }
 
 * {
@@ -71,16 +45,37 @@
 
 body {
   margin: 0;
+  background: var(--field);
 }
 
 h1,
 h2,
 h3 {
-  font-family: var(--sans);
-  font-weight: 600;
-  color: var(--text-h);
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--chalk);
 }
 
 p {
   margin: 0;
+}
+
+a {
+  color: var(--pylon);
+}
+
+:focus-visible {
+  outline: 2px solid var(--pylon);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
