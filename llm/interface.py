@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from typing import Literal, TypeVar
 
 import anthropic
 from dotenv import load_dotenv
@@ -8,7 +9,19 @@ from pydantic import BaseModel, Field
 
 from pipeline.scoring import ScoringRules
 
-DEFAULT_MODEL = "claude-haiku-4-5"
+DEFAULT_MODEL = "claude-haiku-5-5"
+
+Effort = Literal["low", "medium", "high"]
+
+# Haiku 5.5 thinks adaptively by default, and thinking tokens count against
+# max_tokens - the old 1024 cap could stop a response mid-thought with no
+# output at all. Effort steers how much it thinks (and so output cost): chat
+# answers and start/sit calls get the deepest reasoning, the scoring-rule
+# parser is a narrow extraction task that runs once per settings save.
+CHAT_EFFORT: Effort = "high"
+CHAT_MAX_TOKENS = 8192
+SCORING_RULES_EFFORT: Effort = "medium"
+SCORING_RULES_MAX_TOKENS = 4096
 
 RECENCY_WEIGHTING_GUIDANCE = (
     "The context separates a player's this-season stats from their last-season stats — "
@@ -36,6 +49,19 @@ SYSTEM_PROMPT = (
     "Explain your reasoning clearly and explicitly assess risk. "
     + RECENCY_WEIGHTING_GUIDANCE
 )
+
+
+class LLMResponseError(RuntimeError):
+    """The model returned no usable structured output.
+
+    `stop_reason` says why: "refusal" (the model's safety classifiers declined
+    the request - the caller's input is the likely cause), "max_tokens" (it ran
+    out of room, usually while thinking), or anything else unexpected.
+    """
+
+    def __init__(self, stop_reason: str | None, message: str) -> None:
+        super().__init__(message)
+        self.stop_reason = stop_reason
 
 
 class Recommendation(BaseModel):
@@ -69,61 +95,19 @@ CHAT_SYSTEM_PROMPT = (
 )
 
 
-def run_chat_llm(
-    context: str,
-    message: str,
-    history: list[dict[str, str]] | None = None,
-) -> ChatAnswer:
-    api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key."
-        )
-    client = anthropic.Anthropic(api_key=api_key)
-    model = os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL)
-
-    messages = [dict(turn) for turn in (history or [])]
-    messages.append({"role": "user", "content": f"Context:\n{context}\n\nQuestion: {message}"})
-
-    response = client.messages.parse(
-        model=model,
-        max_tokens=1024,
-        system=CHAT_SYSTEM_PROMPT,
-        messages=messages,
-        output_format=ChatAnswer,
-    )
-    return response.parsed_output
+T = TypeVar("T", bound=BaseModel)
 
 
-def run_llm(context: str, question: str | None = None) -> Recommendation:
-    api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key."
-        )
-    client = anthropic.Anthropic(api_key=api_key)
-    model = os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL)
-
-    user_input = (
-        f"Context:\n{context}\n\n"
-        f"Question: {question or 'Provide a start/sit recommendation.'}"
-    )
-
-    response = client.messages.parse(
-        model=model,
-        max_tokens=1024,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": user_input}],
-        output_format=Recommendation,
-    )
-    return response.parsed_output
-
-
-def parse_custom_scoring_rules(base: ScoringRules, description: str) -> ScoringRules:
-    """Turn a free-text description of league-scoring modifications into a
-    full ScoringRules, seeded from `base` (docs/superpowers/specs/2026-09-19-
-    custom-league-scoring-design.md). Runs once, at settings-save time
-    (POST /scoring-rules) - never per chat message.
+def _parse_structured(
+    *,
+    system: str,
+    messages: list[dict[str, str]],
+    output_format: type[T],
+    effort: Effort,
+    max_tokens: int,
+) -> T:
+    """One structured-output call with the shared key check, effort, and
+    stop-reason handling. Fails fast with RuntimeError when the key is unset.
     """
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
@@ -133,6 +117,79 @@ def parse_custom_scoring_rules(base: ScoringRules, description: str) -> ScoringR
     client = anthropic.Anthropic(api_key=api_key)
     model = os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL)
 
+    # create() rather than parse(): parse() validates the text against
+    # `output_format` inside the request, so a refusal (non-JSON prose) or a
+    # max_tokens cut-off (truncated JSON) would raise ValidationError before
+    # stop_reason could be read. Build the same json_schema format parse()
+    # would, check stop_reason, and only then validate.
+    response = client.messages.create(
+        model=model,
+        max_tokens=max_tokens,
+        system=system,
+        messages=messages,
+        output_config={
+            "effort": effort,
+            "format": {
+                "type": "json_schema",
+                "schema": anthropic.transform_schema(output_format.model_json_schema()),
+            },
+        },
+    )
+    if response.stop_reason == "refusal":
+        raise LLMResponseError("refusal", "The model declined to answer this request.")
+    if response.stop_reason == "max_tokens":
+        raise LLMResponseError(
+            "max_tokens", f"The model ran out of output room ({max_tokens} tokens) before answering."
+        )
+    # Thinking blocks come first with adaptive thinking - select by type.
+    text = "".join(block.text for block in response.content if block.type == "text")
+    if not text.strip():
+        raise LLMResponseError(
+            response.stop_reason,
+            f"The model returned no structured output (stop_reason={response.stop_reason}).",
+        )
+    # A schema-valid response can still break a constraint the API's schema
+    # can't express (e.g. confidence outside 0-1); that surfaces as a
+    # pydantic.ValidationError, which /scoring-rules already maps to a 400.
+    return output_format.model_validate_json(text)
+
+
+def run_chat_llm(
+    context: str,
+    message: str,
+    history: list[dict[str, str]] | None = None,
+) -> ChatAnswer:
+    messages = [dict(turn) for turn in (history or [])]
+    messages.append({"role": "user", "content": f"Context:\n{context}\n\nQuestion: {message}"})
+    return _parse_structured(
+        system=CHAT_SYSTEM_PROMPT,
+        messages=messages,
+        output_format=ChatAnswer,
+        effort=CHAT_EFFORT,
+        max_tokens=CHAT_MAX_TOKENS,
+    )
+
+
+def run_llm(context: str, question: str | None = None) -> Recommendation:
+    user_input = (
+        f"Context:\n{context}\n\n"
+        f"Question: {question or 'Provide a start/sit recommendation.'}"
+    )
+    return _parse_structured(
+        system=SYSTEM_PROMPT,
+        messages=[{"role": "user", "content": user_input}],
+        output_format=Recommendation,
+        effort=CHAT_EFFORT,
+        max_tokens=CHAT_MAX_TOKENS,
+    )
+
+
+def parse_custom_scoring_rules(base: ScoringRules, description: str) -> ScoringRules:
+    """Turn a free-text description of league-scoring modifications into a
+    full ScoringRules, seeded from `base` (docs/superpowers/specs/2026-09-19-
+    custom-league-scoring-design.md). Runs once, at settings-save time
+    (POST /scoring-rules) - never per chat message.
+    """
     prompt = (
         "A fantasy football league's base scoring rules are (points per unit):\n"
         f"{base.model_dump_json(indent=2)}\n\n"
@@ -142,17 +199,16 @@ def parse_custom_scoring_rules(base: ScoringRules, description: str) -> ScoringR
         "categories changed - every field the description doesn't mention "
         "must keep its base value exactly."
     )
-    response = client.messages.parse(
-        model=model,
-        max_tokens=1024,
+    return _parse_structured(
         system=(
             "You configure fantasy football scoring rules from a user's "
             "description. Only change what the user actually describes."
         ),
         messages=[{"role": "user", "content": prompt}],
         output_format=ScoringRules,
+        effort=SCORING_RULES_EFFORT,
+        max_tokens=SCORING_RULES_MAX_TOKENS,
     )
-    return response.parsed_output
 
 
 if __name__ == "__main__":

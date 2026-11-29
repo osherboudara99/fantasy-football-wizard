@@ -110,7 +110,7 @@ These may be considered future extensions.
 
 ### Core
 - **Python 3.10+**
-- **LLM**: Claude API (`anthropic` SDK) — `claude-haiku-4-5` default, overridable via `ANTHROPIC_MODEL` (e.g. `claude-sonnet-5` for harder reasoning)
+- **LLM**: Claude API (`anthropic` SDK) — `claude-haiku-5-5` default, overridable via `ANTHROPIC_MODEL` (e.g. `claude-sonnet-5-5` for harder reasoning)
 - **Embeddings**: Chroma's bundled ONNX embedding function (`all-MiniLM-L6-v2` via `onnxruntime`) — switched off `sentence-transformers`/torch in Nov 2026 to keep the refresh job's own image lean; same model, no extra heavy dependency
 - **Vector Database**: Chroma (local dev), GCS-backed in production
 - **UI**: React frontend + FastAPI backend (see section 14)
@@ -515,11 +515,12 @@ Define system instructions and a structured response schema.
 
 **Recommended Tools**
 - Claude API via the `anthropic` SDK (see `llm/interface.py`)
-- Structured outputs (`client.messages.parse` + Pydantic) — the API guarantees the response matches the schema, no JSON-repair fallback needed
+- Structured outputs (`client.messages.create` with a JSON-schema `output_config.format`, then Pydantic `model_validate_json` after checking `stop_reason`) — the API guarantees the response matches the schema, no JSON-repair fallback needed
 
 **Why**
-- `claude-haiku-4-5` ($1/$5 per MTok) is the best performance-per-dollar for this workload: short assembled context in, small structured recommendation out (~half a cent per query)
-- `ANTHROPIC_MODEL=claude-sonnet-5` is a drop-in upgrade for harder reasoning
+- `claude-haiku-5-5` ($0.10/$0.50 per MTok for prompts under 100k tokens) is the best performance-per-dollar for this workload: short assembled context in, small structured answer out (~a tenth of a cent per query, thinking included). Switched from `claude-haiku-4-5` in Nov 2026 - newer and ~5x cheaper per query. Every `/chat` request stays well under the 100k-token price threshold given `api/main.py`'s input caps
+- Haiku 5.5 thinks adaptively by default and thinking counts against `max_tokens`, so `llm/interface.py` sets `output_config.effort` per call (`high` for chat/start-sit, `medium` for custom-scoring parsing) with `max_tokens` headroom (8192 / 4096), and raises `LLMResponseError` on a `refusal`/`max_tokens` stop reason instead of returning `None` (`api/main.py` maps refusal → 400, anything else → 502)
+- `ANTHROPIC_MODEL=claude-sonnet-5-5` ($2/$10 per MTok, ~2-3 cents per query) is a drop-in upgrade for harder reasoning
 - Structured outputs eliminate malformed-response handling entirely
 
 **Steps**
@@ -622,7 +623,7 @@ Benefits include:
 
 `POST /chat` spends the owner's Anthropic credits on every call, and CORS is not a
 defense — it only constrains browsers, and `curl` ignores it entirely. The input caps
-already in `api/main.py` (`MAX_QUESTION_LENGTH`, `MAX_PLAYER_NAME_LENGTH`) bound the
+already in `api/main.py` (`MAX_QUESTION_LENGTH` = 4000 for user text, `MAX_ASSISTANT_TURN_LENGTH` = 10000 for echoed-back assistant history turns, `MAX_PLAYER_NAME_LENGTH`) bound the
 cost of a single request but not the number of requests.
 
 **Implemented**: `slowapi` (in-process Starlette middleware) limits `POST /chat` to

@@ -6,6 +6,22 @@ import ScoringSettings, { loadStoredScoringRules } from './ScoringSettings'
 import SocialLinks from './SocialLinks'
 import './App.css'
 
+// Must match api/main.py's MAX_HISTORY_TURNS, MAX_QUESTION_LENGTH and
+// MAX_ASSISTANT_TURN_LENGTH - the backend rejects a request (422) that
+// exceeds any of them.
+const MAX_HISTORY_TURNS = 20
+const MAX_TURN_LENGTH = { user: 4000, assistant: 10000 }
+const TRUNCATION_MARKER = ' […]'
+
+// An answer can outgrow the history cap (the model may write up to 8192
+// tokens), and it stays in state - so cap each echoed turn rather than let one
+// long answer 422 every follow-up message.
+function capTurn({ role, content }) {
+  const limit = MAX_TURN_LENGTH[role]
+  if (content.length <= limit) return { role, content }
+  return { role, content: content.slice(0, limit - TRUNCATION_MARKER.length) + TRUNCATION_MARKER }
+}
+
 const SUGGESTED_QUESTIONS = [
   'Should I start Christian McCaffrey this week?',
   'Compare Puka Nacua and Nico Collins for my flex',
@@ -33,7 +49,15 @@ function App() {
   }, [messages])
 
   async function handleSend(message, mentionedPlayers) {
-    const history = messages.map(({ role, content }) => ({ role, content }))
+    // Error bubbles are UI-only (not something the model said), and the backend
+    // rejects more than MAX_HISTORY_TURNS turns, so send only the most recent
+    // real exchanges.
+    const history = messages
+      .filter((m) => !m.error)
+      .slice(-MAX_HISTORY_TURNS)
+      .map(capTurn)
+    // Trimming can cut mid-exchange; keep the conversation starting on a user turn.
+    while (history.length && history[0].role !== 'user') history.shift()
     setMessages((prev) => [...prev, { role: 'user', content: message }])
     setSubmitting(true)
     try {

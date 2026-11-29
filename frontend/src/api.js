@@ -3,13 +3,31 @@
 // needs.
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 
-async function parseErrorDetail(response) {
-  try {
-    const body = await response.json()
-    return body.detail || response.statusText
-  } catch {
-    return response.statusText
+// FastAPI returns `detail` as a string for HTTPException, but as an array of
+// {loc, msg, type, ...} objects for 422 validation errors - passing that array
+// straight to `new Error()` is what renders as "[object Object]".
+function formatDetail(detail) {
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    return detail
+      .map((err) => {
+        const loc = Array.isArray(err?.loc) ? err.loc.filter((part) => part !== 'body').join('.') : ''
+        return loc ? `${loc}: ${err?.msg ?? 'invalid'}` : (err?.msg ?? JSON.stringify(err))
+      })
+      .join('; ')
   }
+  return detail ? JSON.stringify(detail) : null
+}
+
+async function parseErrorDetail(response) {
+  let body = null
+  try {
+    body = await response.json()
+  } catch {
+    // Non-JSON error body (e.g. a proxy error page) - fall back to statusText.
+  }
+  console.error(`[api] ${response.status} ${response.url}`, body)
+  return formatDetail(body?.detail) || response.statusText || `Request failed (${response.status})`
 }
 
 export async function fetchPlayers() {
@@ -37,6 +55,13 @@ export async function fetchScoringRules({ base, baseHint, customDescription }) {
 }
 
 export async function fetchChat({ message, mentionedPlayers, week, history, scoringRules }) {
+  console.debug('[api] POST /chat', {
+    messageLength: message.length,
+    mentionedPlayers,
+    week,
+    historyTurns: (history ?? []).map(({ role, content }) => [role, content.length]),
+    customScoring: scoringRules != null,
+  })
   const response = await fetch(`${API_BASE_URL}/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
