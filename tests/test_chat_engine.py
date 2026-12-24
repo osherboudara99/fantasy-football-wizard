@@ -144,6 +144,16 @@ def test_follow_up_combines_an_explicit_group_with_a_new_player(question):
     assert resolve_chat_players(question, [], history, names) == ["Mike Evans", *names[:2]]
 
 
+@pytest.mark.parametrize("question", [
+    "Should I start him over Mike Evans or DJ Moore?",
+    "Should I start Mike Evans or DJ Moore over him?",
+])
+def test_comparison_includes_pronoun_with_multiple_new_candidates(question):
+    history = [{"role": "user", "content": "Should I start Malik Nabers?"}]
+    names = ["Mike Evans", "DJ Moore", "Malik Nabers"]
+    assert resolve_chat_players(question, [], history, names) == names
+
+
 def test_reference_to_one_earlier_player_does_not_expand_the_group():
     names = ["Malik Nabers", "DJ Moore", "Mike Evans"]
     history = [{"role": "user", "content": "Should I start Malik Nabers or DJ Moore?"}]

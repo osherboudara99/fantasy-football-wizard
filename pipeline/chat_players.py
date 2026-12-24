@@ -20,9 +20,8 @@ _FOLLOW_UP = re.compile(
     r"\b(?:he|his|him|they|their|them|those|these|both|either|which|who should|"
     r"rank|pick|start|sit|bench|flex|what about|how about)\b", re.I
 )
-_COMPARE_PREVIOUS = re.compile(
-    r"\b(?:(?:him|them) (?:over|or|vs|against)|(?:over|or|vs|against) (?:him|them))\b", re.I
-)
+_PRONOUN_FIRST = re.compile(r"\b(?:him|them) (?:over|or|vs|against)\b", re.I)
+_PRONOUN_LAST = re.compile(r"\b(?:over|or|vs|against) (?:him|them)\b", re.I)
 # A lowercase surname in ordinary prose ("I love his matchup", "how long")
 # needs a cue that the word is being used as a player name.
 _NAME_CUES = {
@@ -136,10 +135,13 @@ def resolve_chat_players(
         players.extend(roster.find(text, players, set(prior), historical=historical))
         if _GROUP.search(text) or (not players and _HISTORY_REFERENCE.search(text)):
             players.extend(prior)
-        elif (len(set(players)) < 2 and _COMPARE_PREVIOUS.search(text)) or (
-            not players and _FOLLOW_UP.search(text)
-        ):
+        elif _PRONOUN_LAST.search(text) or (not players and _FOLLOW_UP.search(text)):
             players.extend(last)
+        elif reference := _PRONOUN_FIRST.search(text):
+            # "Nabers is healthy. Start him over Evans?" already has a referent.
+            # "Start him over Evans or Moore?" needs the preceding turn.
+            if not roster.find(text[:reference.start()], [], set(prior), historical=True):
+                players.extend(last)
         return list(dict.fromkeys(players))
 
     for turn in history or []:
