@@ -111,24 +111,26 @@ def resolve_chat_players(
 ) -> list[str]:
     """Prefer explicit names. Only user turns establish prior lineup candidates."""
     roster = PlayerNameIndex(known_names if known_names is not None else known_player_names())
-    prior = []
-    last = []
+    prior: dict[str, None] = {}
+    last: list[str] = []
+
+    def resolve_turn(text: str, mentions: list[str], *, historical: bool) -> list[str]:
+        players = [roster.canonical_name(name) for name in mentions]
+        players.extend(roster.find(text, set(prior), historical=historical))
+        if _GROUP.search(text) and not players:
+            players.extend(prior)
+        elif _COMPARE_PREVIOUS.search(text) or (not players and _FOLLOW_UP.search(text)):
+            players.extend(last)
+        return list(dict.fromkeys(players))
+
     for turn in history or []:
         if turn["role"] == "user":
-            names = roster.find(turn["content"], set(prior), historical=True)
+            names = resolve_turn(turn["content"], [], historical=True)
             if names:
                 last = names
-                prior.extend(names)
-            elif _GROUP.search(turn["content"]):
-                last = prior.copy()
+                prior.update(dict.fromkeys(names))
 
-    players = [roster.canonical_name(name) for name in mentioned_players]
-    players.extend(roster.find(message, set(prior)))
-    if _GROUP.search(message) and not players:
-        players.extend(prior)
-    elif _COMPARE_PREVIOUS.search(message) or (not players and _FOLLOW_UP.search(message)):
-        players.extend(last)
-    resolved = list(dict.fromkeys(players))
+    resolved = resolve_turn(message, mentioned_players, historical=False)
     if not resolved:
         raise NoPlayersFoundError("Who should I look up? Type a full player name or use @ to select one.")
     if len(resolved) > MAX_CHAT_PLAYERS:

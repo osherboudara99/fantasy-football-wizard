@@ -91,6 +91,17 @@ def test_ambiguous_surname_needs_clarification_or_unique_prior_reference():
     assert resolve_chat_players("How is Moore's ankle?", [], history, names) == ["DJ Moore"]
 
 
+def test_replay_keeps_the_entire_comparison_after_a_pronoun():
+    names = ["Malik Nabers", "Mike Evans"]
+    history = [
+        {"role": "user", "content": "Should I start Malik Nabers?"},
+        {"role": "user", "content": "Should I start him over Mike Evans?"},
+    ]
+    assert resolve_chat_players("Which of them has a safer floor?", [], history, names) == [
+        "Mike Evans", "Malik Nabers",
+    ]
+
+
 def test_follow_up_uses_latest_group_but_explicit_new_question_stands_alone():
     names = ["Malik Nabers", "Mike Evans", "KC Concepcion"]
     history = [
