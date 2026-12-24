@@ -1,0 +1,136 @@
+"""Resolve chat references against the roster without changing news tagging."""
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+
+from pipeline.entity_extraction import known_player_names
+
+MAX_CHAT_PLAYERS = 10
+_SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
+_WORD = re.compile(r"\w+(?:[.'’]\w+)*")
+_PUNCTUATION = str.maketrans("", "", ".'’")
+_GROUP = re.compile(
+    r"\b(?:discussed|mentioned|above|earlier|previously|everyone|"
+    r"all (?:of )?(?:them|the players|three|four|five|six|seven|eight|nine|ten|\d+))\b", re.I
+)
+_FOLLOW_UP = re.compile(
+    r"\b(?:he|his|him|they|their|them|those|these|both|either|which|who should|"
+    r"rank|pick|start|sit|bench|flex|what about|how about)\b", re.I
+)
+_COMPARE_PREVIOUS = re.compile(
+    r"\b(?:(?:him|them) (?:over|or|vs|against)|(?:over|or|vs|against) (?:him|them))\b", re.I
+)
+# A lowercase surname in ordinary prose ("I love his matchup", "how long")
+# needs a cue that the word is being used as a player name.
+_NAME_CUES = {
+    "start", "sit", "bench", "pick", "flex", "trade", "rank", "compare", "about",
+    "and", "or", "vs", "versus", "over", "for", "with", "is", "will", "does",
+}
+
+
+class NoPlayersFoundError(ValueError):
+    """The question needs a player name or clarification."""
+
+
+def _normalize(word: str) -> str:
+    return word.casefold().removesuffix("'s").removesuffix("’s").translate(_PUNCTUATION)
+
+
+def _key(name: str) -> tuple[str, ...]:
+    return tuple(map(_normalize, _WORD.findall(name)))
+
+
+class PlayerNameIndex:
+    """Map complete names and unambiguous short forms back to roster spelling."""
+
+    def __init__(self, names: list[str]):
+        self.full: dict[tuple[str, ...], set[str]] = defaultdict(set)
+        self.aliases: dict[tuple[str, ...], set[str]] = defaultdict(set)
+        self.surnames: dict[str, set[str]] = defaultdict(set)
+        for name in names:
+            parts = _key(name)
+            if len(parts) < 2:
+                continue
+            self.full[parts].add(name)
+            if parts[-1] in _SUFFIXES:
+                parts = parts[:-1]
+                self.aliases[parts].add(name)
+            self.surnames[parts[-1]].add(name)
+        self.max_words = max(map(len, self.full), default=0)
+
+    def canonical_name(self, name: str) -> str:
+        """Only accept a complete name here, never a substring or a list of names."""
+        key = _key(name)
+        choices = self.full.get(key) or self.aliases.get(key)
+        return next(iter(choices)) if choices and len(choices) == 1 else name
+
+    def find(self, text: str, previous: set[str], *, historical: bool = False) -> list[str]:
+        raw = _WORD.findall(text)
+        words = list(map(_normalize, raw))
+        found = []
+        i = 0
+        while i < len(words):
+            # Consume the longest match so "Chase Brown" never adds Ja'Marr Chase.
+            for end in range(min(len(words), i + self.max_words), i + 1, -1):
+                key = tuple(words[i:end])
+                choices = self.full.get(key) or self.aliases.get(key)
+                if choices:
+                    i = end
+                    break
+            else:
+                word, original = words[i], raw[i]
+                name_position = i == 0 or words[i - 1] in _NAME_CUES
+                i += 1
+                # Ordinary words in follow-ups can also be roster surnames.
+                if word in {"all", "still"} or (
+                    not name_position and not original[0].isupper()
+                    and not original.endswith(("'s", "’s"))
+                ):
+                    continue
+                choices = self.surnames.get(word)
+                if not choices:
+                    continue
+            if len(choices) > 1 and previous & choices:
+                choices = previous & choices
+            if len(choices) == 1:
+                found.extend(choices)
+            elif not historical:
+                examples = " or ".join(sorted(choices)[:2])
+                raise NoPlayersFoundError(
+                    f"Which player did you mean? Please use a full name, such as {examples}."
+                )
+        return found
+
+
+def resolve_chat_players(
+    message: str,
+    mentioned_players: list[str],
+    history: list[dict[str, str]] | None = None,
+    known_names: list[str] | None = None,
+) -> list[str]:
+    """Prefer explicit names. Only user turns establish prior lineup candidates."""
+    roster = PlayerNameIndex(known_names if known_names is not None else known_player_names())
+    prior = []
+    last = []
+    for turn in history or []:
+        if turn["role"] == "user":
+            names = roster.find(turn["content"], set(prior), historical=True)
+            if names:
+                last = names
+                prior.extend(names)
+            elif _GROUP.search(turn["content"]):
+                last = prior.copy()
+
+    players = [roster.canonical_name(name) for name in mentioned_players]
+    players.extend(roster.find(message, set(prior)))
+    if _GROUP.search(message) and not players:
+        players.extend(prior)
+    elif _COMPARE_PREVIOUS.search(message) or (not players and _FOLLOW_UP.search(message)):
+        players.extend(last)
+    resolved = list(dict.fromkeys(players))
+    if not resolved:
+        raise NoPlayersFoundError("Who should I look up? Type a full player name or use @ to select one.")
+    if len(resolved) > MAX_CHAT_PLAYERS:
+        raise NoPlayersFoundError(f"Please narrow the list to {MAX_CHAT_PLAYERS} players or fewer.")
+    return resolved

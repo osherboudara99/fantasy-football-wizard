@@ -1,9 +1,8 @@
 import polars as pl
 import pytest
 
-from llm.interface import ChatAnswer, Recommendation
+from llm.interface import ChatAnswer, ChatRecommendation, LLMResponseError
 from pipeline.chat_engine import NoPlayersFoundError, chat, resolve_chat_players
-from pipeline.decision_engine import DecisionError
 from retrieval.news_retriever import NewsItem
 
 
@@ -46,19 +45,6 @@ def _news_item(name, link="https://example.com/a"):
     )
 
 
-@pytest.fixture(autouse=True)
-def _no_disk_player_extraction(monkeypatch):
-    """Every chat() call below passes mentioned_players explicitly, so the real
-    extract_players would only ever run on top of that - and it defaults to
-    known_player_names(), which reads the real data/processed/player_stats.parquet
-    from disk. That file doesn't exist on a fresh checkout (e.g. CI), and these
-    tests aren't about text extraction, so default it to a no-op here. The
-    resolve_chat_players tests that actually exercise extraction override this
-    themselves with their own monkeypatch.setattr call.
-    """
-    monkeypatch.setattr("pipeline.chat_engine.extract_players", lambda message: [])
-
-
 @pytest.fixture
 def stub_run_chat_llm(monkeypatch):
     """Capture what chat() sends to the LLM without spending a real API call."""
@@ -72,22 +58,56 @@ def stub_run_chat_llm(monkeypatch):
     return calls
 
 
-def test_resolve_chat_players_prefers_mentions_then_extracted_text(monkeypatch):
-    monkeypatch.setattr("pipeline.chat_engine.extract_players", lambda message: ["Bo Nix"])
-    result = resolve_chat_players("Should I start him over Bo Nix?", ["Jordan Love"])
+def test_resolve_chat_players_prefers_mentions_then_extracted_text():
+    result = resolve_chat_players(
+        "Should I start Bo Nix or @Jordan Love?", ["Jordan Love"], known_names=["Bo Nix", "Jordan Love"]
+    )
     assert result == ["Jordan Love", "Bo Nix"]
 
 
-def test_resolve_chat_players_deduplicates_case_insensitively(monkeypatch):
-    monkeypatch.setattr("pipeline.chat_engine.extract_players", lambda message: ["jordan love"])
-    result = resolve_chat_players("Jordan Love?", ["Jordan Love"])
+def test_resolve_chat_players_deduplicates_case_insensitively():
+    result = resolve_chat_players("jordan love?", ["Jordan Love"], known_names=["Jordan Love"])
     assert result == ["Jordan Love"]
 
 
-def test_resolve_chat_players_raises_when_nothing_found(monkeypatch):
-    monkeypatch.setattr("pipeline.chat_engine.extract_players", lambda message: [])
+def test_resolve_chat_players_raises_when_nothing_found():
     with pytest.raises(NoPlayersFoundError):
-        resolve_chat_players("How's the waiver wire looking?", [])
+        resolve_chat_players("How's the waiver wire looking?", [], known_names=["Jordan Love"])
+
+
+def test_chat_matches_punctuation_and_surnames_without_consuming_extra_players():
+    names = ["Ja'Marr Chase", "A.J. Brown", "Chase Brown", "Malik Nabers", "Jordan Love"]
+    message = "I love AJ Brown, but should I start Chase Brown, Ja’Marr Chase or nabers?"
+    assert resolve_chat_players(message, [], known_names=names) == [
+        "A.J. Brown", "Chase Brown", "Ja'Marr Chase", "Malik Nabers",
+    ]
+
+
+def test_ambiguous_surname_needs_clarification_or_unique_prior_reference():
+    names = ["DJ Moore", "David Moore", "Malik Nabers"]
+    with pytest.raises(NoPlayersFoundError, match="full name"):
+        resolve_chat_players("Moore or Nabers?", [], known_names=names)
+    history = [{"role": "user", "content": "D.J. Moore or Malik Nabers?"}]
+    assert resolve_chat_players("How is Moore's ankle?", [], history, names) == ["DJ Moore"]
+
+
+def test_follow_up_uses_latest_group_but_explicit_new_question_stands_alone():
+    names = ["Malik Nabers", "Mike Evans", "KC Concepcion"]
+    history = [
+        {"role": "user", "content": "Malik Nabers?"},
+        {"role": "user", "content": "Mike Evans vs K.C. Concepcion?"},
+    ]
+    assert resolve_chat_players("Which of them?", [], history, names) == names[1:]
+    assert resolve_chat_players("Nabers, is he healthy?", [], history, names) == names[:1]
+    with pytest.raises(NoPlayersFoundError):
+        resolve_chat_players("How does PPR work?", [], history, names)
+
+
+def test_follow_up_cannot_expand_context_beyond_player_limit():
+    names = [f"Player Number{i}" for i in range(11)]
+    history = [{"role": "user", "content": name} for name in names]
+    with pytest.raises(NoPlayersFoundError, match="10 players"):
+        resolve_chat_players("Rank everyone", [], history, names)
 
 
 def test_chat_builds_context_for_all_resolved_players(stub_run_chat_llm):
@@ -135,8 +155,8 @@ def test_chat_collects_and_deduplicates_sources_across_players(stub_run_chat_llm
 
 
 def test_chat_passes_through_a_recommendation_when_the_llm_returns_one(monkeypatch):
-    rec = Recommendation(
-        start="Jordan Love", bench="Jared Goff", confidence=0.8,
+    rec = ChatRecommendation(
+        start=["Jordan Love"], bench=["Jared Goff"], confidence=0.8,
         key_factors=["Better matchup"], risk_factors=[],
     )
     monkeypatch.setattr(
@@ -164,38 +184,24 @@ def test_chat_leaves_recommendation_none_for_a_general_question(stub_run_chat_ll
     assert result.recommendation is None
 
 
-def test_chat_rejects_a_recommendation_naming_an_undiscussed_player(monkeypatch):
-    rec = Recommendation(
-        start="Somebody Else", bench="Jared Goff", confidence=0.8,
+@pytest.mark.parametrize(("start", "bench"), [
+    (["Somebody Else"], ["Jared Goff"]),
+    (["Jordan Love"], ["jordan love"]),
+    (["Jordan Love", "Jordan Love"], ["Jared Goff"]),
+    (["Jordan Love"], []),
+    ([], ["Jordan Love", "Jared Goff"]),
+    (["Jordan Love and Jared Goff"], []),
+])
+def test_chat_rejects_invalid_lineups(monkeypatch, start, bench):
+    rec = ChatRecommendation(
+        start=start, bench=bench, confidence=0.8,
         key_factors=[], risk_factors=[],
     )
     monkeypatch.setattr(
         "pipeline.chat_engine.run_chat_llm",
         lambda *_a, **_k: ChatAnswer(answer="x", recommendation=rec),
     )
-    with pytest.raises(DecisionError):
-        chat(
-            "Should I start Jordan Love or Jared Goff?",
-            mentioned_players=["Jordan Love", "Jared Goff"],
-            season=2026, week=5,
-            tables=_fixture_tables(),
-            news_fn=lambda *_: [],
-        )
-
-
-def test_chat_rejects_a_recommendation_starting_and_benching_the_same_player(monkeypatch):
-    """A degenerate start==bench recommendation must not slip past the subset check
-    just because a one-element set is trivially a subset of the discussed players.
-    """
-    rec = Recommendation(
-        start="Jordan Love", bench="jordan love", confidence=0.8,
-        key_factors=[], risk_factors=[],
-    )
-    monkeypatch.setattr(
-        "pipeline.chat_engine.run_chat_llm",
-        lambda *_a, **_k: ChatAnswer(answer="x", recommendation=rec),
-    )
-    with pytest.raises(DecisionError):
+    with pytest.raises(LLMResponseError, match="each candidate"):
         chat(
             "Should I start Jordan Love or Jared Goff?",
             mentioned_players=["Jordan Love", "Jared Goff"],

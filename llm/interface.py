@@ -64,17 +64,27 @@ class LLMResponseError(RuntimeError):
         self.stop_reason = stop_reason
 
 
-class Recommendation(BaseModel):
-    start: str = Field(description="The player to start")
-    bench: str = Field(description="The player to bench")
+class RecommendationDetails(BaseModel):
     confidence: float = Field(ge=0, le=1, description="Confidence between 0 and 1")
     key_factors: list[str] = Field(description="Main reasons for the recommendation")
     risk_factors: list[str] = Field(description="Risks that could invalidate it")
 
 
+class Recommendation(RecommendationDetails):
+    """The CLI decision engine compares exactly two players."""
+
+    start: str = Field(description="The player to start")
+    bench: str = Field(description="The player to bench")
+
+
+class ChatRecommendation(RecommendationDetails):
+    start: list[str] = Field(description="One exact player name per starter, best pick first")
+    bench: list[str] = Field(description="One exact player name per remaining candidate")
+
+
 class ChatAnswer(BaseModel):
     answer: str = Field(description="Prose answer to the user's fantasy football question")
-    recommendation: Recommendation | None = Field(
+    recommendation: ChatRecommendation | None = Field(
         default=None,
         description=(
             "A start/bench recommendation, populated only when the question is a "
@@ -86,9 +96,15 @@ class ChatAnswer(BaseModel):
 CHAT_SYSTEM_PROMPT = (
     "You are a fantasy football analyst answering questions in a chat interface. "
     "Use only the provided context — do not rely on outside knowledge of players. "
-    "Explain your reasoning clearly. If, and only if, the question is a start/sit "
-    "or flex-style comparison between players, also fill in `recommendation` with "
-    "a start/bench pick, a confidence between 0 and 1, and key/risk factors; for "
+    "Use history to understand follow-ups. The current context supplies the eligible "
+    "players and the latest data for this question. Explain your reasoning clearly. "
+    "For start/sit and flex choices among two or more players, compare every candidate. "
+    "Put exactly the requested number of picks (default one) in recommendation.start "
+    "and all remaining candidates in recommendation.bench. For example, picking two "
+    "of five means two starters and three on the bench. Copy each full player name "
+    "from its context heading exactly once, one name per array item. Keep comments "
+    "and caveats in the prose. Lead the answer with the same picks and include "
+    "confidence between 0 and 1 and key/risk factors in the recommendation. For "
     "any other question (a single player's outlook, a trade evaluation, or a "
     "general question), leave `recommendation` unset and answer only in `answer`. "
     + RECENCY_WEIGHTING_GUIDANCE

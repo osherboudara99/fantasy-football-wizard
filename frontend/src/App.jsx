@@ -24,7 +24,7 @@ function capTurn({ role, content }) {
 
 const SUGGESTED_QUESTIONS = [
   'Should I start Christian McCaffrey this week?',
-  'Compare Puka Nacua and Nico Collins for my flex',
+  'Pick two to start from Malik Nabers, Mike Evans and DJ Moore',
   "Is now a good time to trade for Ja'Marr Chase?",
 ]
 

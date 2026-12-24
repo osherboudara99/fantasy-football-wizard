@@ -563,6 +563,21 @@
   font-weight: 700;
 }
 
+.verdict-start:only-child {
+  grid-column: 1 / -1;
+}
+
+.verdict-lineup > div {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+@media (min-width: 481px) {
+  .verdict-lineup {
+    grid-template-columns: 6fr 5fr;
+  }
+}
+
 @media (max-width: 480px) {
   .verdict {
     grid-template-columns: 1fr;
