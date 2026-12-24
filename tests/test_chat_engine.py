@@ -133,6 +133,24 @@ def test_follow_up_uses_latest_group_but_explicit_new_question_stands_alone():
         resolve_chat_players("How does PPR work?", [], history, names)
 
 
+@pytest.mark.parametrize("question", [
+    "Pick two from everyone discussed above plus Mike Evans",
+    "Compare Mike Evans with the players we mentioned earlier",
+    "Add Mike Evans to all of them",
+])
+def test_follow_up_combines_an_explicit_group_with_a_new_player(question):
+    names = ["Malik Nabers", "DJ Moore", "Mike Evans"]
+    history = [{"role": "user", "content": "Should I start Malik Nabers or DJ Moore?"}]
+    assert resolve_chat_players(question, [], history, names) == ["Mike Evans", *names[:2]]
+
+
+def test_reference_to_one_earlier_player_does_not_expand_the_group():
+    names = ["Malik Nabers", "DJ Moore", "Mike Evans"]
+    history = [{"role": "user", "content": "Should I start Malik Nabers or DJ Moore?"}]
+    question = "I mentioned DJ Moore earlier. Should I start him or Mike Evans?"
+    assert resolve_chat_players(question, [], history, names) == ["DJ Moore", "Mike Evans"]
+
+
 def test_follow_up_cannot_expand_context_beyond_player_limit():
     names = [f"Player Number{i}" for i in range(11)]
     history = [{"role": "user", "content": name} for name in names]

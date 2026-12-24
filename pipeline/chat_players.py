@@ -11,9 +11,11 @@ _SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 _WORD = re.compile(r"\w+(?:[.'’]\w+)*")
 _PUNCTUATION = str.maketrans("", "", ".'’")
 _GROUP = re.compile(
-    r"\b(?:discussed|mentioned|above|earlier|previously|everyone|"
-    r"all (?:of )?(?:them|the players|three|four|five|six|seven|eight|nine|ten|\d+))\b", re.I
+    r"\b(?:everyone|everybody|all (?:of )?(?:them|three|four|five|six|seven|eight|nine|ten|\d+)|"
+    r"(?:players|options|guys|those|ones) (?:we |you |I )?(?:previously )?"
+    r"(?:discussed|mentioned|above|earlier)|(?:previous|earlier) (?:group|players|list))\b", re.I
 )
+_HISTORY_REFERENCE = re.compile(r"\b(?:discussed|mentioned|above|earlier|previously|all the players)\b", re.I)
 _FOLLOW_UP = re.compile(
     r"\b(?:he|his|him|they|their|them|those|these|both|either|which|who should|"
     r"rank|pick|start|sit|bench|flex|what about|how about)\b", re.I
@@ -132,9 +134,11 @@ def resolve_chat_players(
     def resolve_turn(text: str, mentions: list[str], *, historical: bool) -> list[str]:
         players = [roster.canonical_name(name) for name in mentions]
         players.extend(roster.find(text, players, set(prior), historical=historical))
-        if _GROUP.search(text) and not players:
+        if _GROUP.search(text) or (not players and _HISTORY_REFERENCE.search(text)):
             players.extend(prior)
-        elif _COMPARE_PREVIOUS.search(text) or (not players and _FOLLOW_UP.search(text)):
+        elif (len(set(players)) < 2 and _COMPARE_PREVIOUS.search(text)) or (
+            not players and _FOLLOW_UP.search(text)
+        ):
             players.extend(last)
         return list(dict.fromkeys(players))
 
