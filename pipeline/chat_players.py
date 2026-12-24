@@ -65,10 +65,10 @@ class PlayerNameIndex:
         choices = self.full.get(key) or self.aliases.get(key)
         return next(iter(choices)) if choices and len(choices) == 1 else name
 
-    def find(self, text: str, previous: set[str], *, historical: bool = False) -> list[str]:
+    def _matches(self, text: str) -> list[set[str]]:
         raw = _WORD.findall(text)
         words = list(map(_normalize, raw))
-        found = []
+        matches = []
         i = 0
         while i < len(words):
             # Consume the longest match so "Chase Brown" never adds Ja'Marr Chase.
@@ -91,8 +91,23 @@ class PlayerNameIndex:
                 choices = self.surnames.get(word)
                 if not choices:
                     continue
-            if len(choices) > 1 and previous & choices:
-                choices = previous & choices
+            matches.append(choices)
+        return matches
+
+    def find(
+        self, text: str, mentions: list[str], previous: set[str], *, historical: bool
+    ) -> list[str]:
+        # A full name may follow its shorthand ("If Moore plays, start DJ Moore?").
+        matches = self._matches(text)
+        current = set(mentions)
+        for choices in matches:
+            if len(choices) == 1:
+                current.update(choices)
+
+        found = []
+        for choices in matches:
+            if len(choices) > 1:
+                choices = (current & choices) or (previous & choices) or choices
             if len(choices) == 1:
                 found.extend(choices)
             elif not historical:
@@ -116,7 +131,7 @@ def resolve_chat_players(
 
     def resolve_turn(text: str, mentions: list[str], *, historical: bool) -> list[str]:
         players = [roster.canonical_name(name) for name in mentions]
-        players.extend(roster.find(text, set(prior), historical=historical))
+        players.extend(roster.find(text, players, set(prior), historical=historical))
         if _GROUP.search(text) and not players:
             players.extend(prior)
         elif _COMPARE_PREVIOUS.search(text) or (not players and _FOLLOW_UP.search(text)):

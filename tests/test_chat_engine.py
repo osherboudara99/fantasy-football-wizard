@@ -91,6 +91,25 @@ def test_ambiguous_surname_needs_clarification_or_unique_prior_reference():
     assert resolve_chat_players("How is Moore's ankle?", [], history, names) == ["DJ Moore"]
 
 
+@pytest.mark.parametrize(("question", "mentions"), [
+    ("Should I start DJ Moore or Malik Nabers if Moore is healthy?", []),
+    ("If Moore is healthy, should I start DJ Moore or Malik Nabers?", []),
+    ("Should I start Moore or Malik Nabers?", ["DJ Moore"]),
+])
+def test_current_names_disambiguate_surnames_before_history(question, mentions):
+    names = ["DJ Moore", "David Moore", "Malik Nabers"]
+    history = [{"role": "user", "content": "What about David Moore?"}]
+    assert resolve_chat_players(question, mentions, history, names) == ["DJ Moore", "Malik Nabers"]
+
+
+def test_current_surname_stays_ambiguous_with_two_current_matches():
+    history = [{"role": "user", "content": "How is DJ Moore doing?"}]
+    with pytest.raises(NoPlayersFoundError, match="full name"):
+        resolve_chat_players(
+            "DJ Moore or David Moore if Moore plays?", [], history, ["DJ Moore", "David Moore"]
+        )
+
+
 def test_replay_keeps_the_entire_comparison_after_a_pronoun():
     names = ["Malik Nabers", "Mike Evans"]
     history = [
