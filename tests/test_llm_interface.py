@@ -81,6 +81,21 @@ def test_chat_uses_high_effort_and_room_for_thinking(fake_client):
     assert "temperature" not in call
 
 
+def test_chat_model_receives_and_parses_an_array_per_lineup_group(fake_client):
+    fake_client["response"] = _response(
+        '{"answer":"Start A and B","recommendation":{"start":["A","B"],"bench":["C"],'
+        '"confidence":0.8,"key_factors":[],"risk_factors":[]}}'
+    )
+    answer = run_chat_llm("A, B, C", "Pick two")
+    schema = fake_client["calls"][0]["output_config"]["format"]["schema"]
+    fields = schema["$defs"]["ChatRecommendation"]["properties"]
+    for side in ("start", "bench"):
+        assert fields[side]["type"] == "array"
+        assert fields[side]["items"]["type"] == "string"
+    assert answer.recommendation.start == ["A", "B"]
+    assert answer.recommendation.bench == ["C"]
+
+
 def test_scoring_rules_parse_uses_medium_effort(fake_client):
     fake_client["response"] = _response(PRESET_PPR.model_dump_json())
 
@@ -139,7 +154,7 @@ def test_response_with_no_text_block_raises(fake_client):
 def test_schema_invalid_output_on_a_normal_stop_still_raises_validation_error(fake_client):
     # Out-of-range confidence: the API's schema can't express every Pydantic
     # constraint, so this stays a ValidationError for /scoring-rules' 400 path.
-    bad = '{"answer": "x", "recommendation": {"start": "A", "bench": "B", "confidence": 7, "key_factors": [], "risk_factors": []}}'
+    bad = '{"answer": "x", "recommendation": {"start": ["A"], "bench": ["B"], "confidence": 7, "key_factors": [], "risk_factors": []}}'
     fake_client["response"] = _response(bad)
 
     with pytest.raises(pydantic.ValidationError):

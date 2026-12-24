@@ -1,3 +1,4 @@
+import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,7 +11,7 @@ from api.main import (
     _maybe_sync_from_gcs,
     app,
 )
-from llm.interface import LLMResponseError, Recommendation
+from llm.interface import ChatAnswer, ChatRecommendation, LLMResponseError
 from pipeline.chat_engine import ChatResult, NoPlayersFoundError
 from pipeline.context_builder import PlayerNotFoundError
 from pipeline.decision_engine import DataUnavailableError, DecisionError
@@ -159,8 +160,8 @@ def test_post_chat_returns_the_answer_as_json(stub_chat):
 
 
 def test_post_chat_includes_a_recommendation_when_present(monkeypatch):
-    rec = Recommendation(
-        start="Jordan Love", bench="Jared Goff", confidence=0.8, key_factors=["x"], risk_factors=[]
+    rec = ChatRecommendation(
+        start=["Jordan Love"], bench=["Jared Goff"], confidence=0.8, key_factors=["x"], risk_factors=[]
     )
     monkeypatch.setattr("api.main.chat", lambda *_a, **_k: _fixture_chat_result(recommendation=rec))
     response = client.post(
@@ -170,6 +171,53 @@ def test_post_chat_includes_a_recommendation_when_present(monkeypatch):
     body = response.json()
     assert body["recommendation"]["start"] == "Jordan Love"
     assert body["recommendation"]["confidence"] == 0.8
+
+
+@pytest.mark.parametrize("mode", ["plain", "mentions", "follow-up"])
+def test_pick_two_of_five_through_chat(monkeypatch, mode):
+    players = ["Malik Nabers", "Luther Burden III", "KC Concepcion", "Mike Evans", "DJ Moore"]
+    roster = [*players, "Erick All", "David Moore", "Jordan Love"]
+    stats = pl.DataFrame({"player_name": roster, "season": 2026, "week": 1, "receptions": 5})
+    tables = {"player_stats": stats, "projections": stats.clear(), "injuries": stats.clear()}
+    monkeypatch.setattr("pipeline.chat_players.known_player_names", lambda: roster)
+    monkeypatch.setattr("pipeline.context_builder._load_processed", lambda: tables)
+    monkeypatch.setattr("pipeline.decision_engine.target_season_week", lambda: (2026, 5))
+    monkeypatch.setattr("pipeline.chat_engine.retrieve_news", lambda *_: [])
+
+    def fake_model(context, message, history):
+        for player in players:
+            assert context.count(f"{player}:") == 1
+        return ChatAnswer(
+            answer="Start Malik Nabers and DJ Moore.",
+            recommendation=ChatRecommendation(
+                start=["Malik Nabers", "d.j. moore"], bench=["Luther Burden", *players[2:4]],
+                confidence=0.8, key_factors=["Recent form"], risk_factors=[],
+            ),
+        )
+
+    monkeypatch.setattr("pipeline.chat_engine.run_chat_llm", fake_model)
+    plain = "Pick two to start: Malik Nabers, Luther Burden, KC Concepcion, Mike Evans, DJ Moore"
+    request = {"message": plain}
+    if mode == "mentions":
+        request = {
+            "message": " ".join(f"@{name}" for name in players) + ". Pick two to start this week.",
+            "mentioned_players": players,
+        }
+    if mode == "follow-up":
+        request = {
+            "message": "Out of all the players discussed above, who are the best two to start this week?",
+            "history": [
+                {"role": "user", "content": plain},
+                {"role": "user", "content": "@Malik Nabers vs @DJ Moore"},
+                {"role": "assistant", "content": "Jordan Love might play too."},
+            ],
+        }
+    response = client.post("/chat", json=request)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["players_discussed"] == players
+    assert body["recommendation"]["start"] == ["Malik Nabers", "DJ Moore"]
+    assert body["recommendation"]["bench"] == players[1:4]
 
 
 def test_post_chat_passes_mentioned_players_week_and_history(stub_chat):

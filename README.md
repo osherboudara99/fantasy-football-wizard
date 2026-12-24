@@ -335,6 +335,16 @@ notes
 
 ## 5. Entity Extraction & Query Parsing
 
+Chat accepts up to 10 players per question. Type names directly or select them
+with `@`. The chat resolver checks the processed roster, handles punctuation
+and omitted suffixes (for example, “Luther Burden” matches “Luther Burden III”),
+and asks for a full name when a surname is ambiguous. News tagging still uses
+whole names.
+
+For follow-ups, “which of them?” uses the last group and “of all the players
+discussed above” includes players from earlier user questions in the supplied
+history (up to 20 turns). A new list of names starts a fresh comparison.
+
 **Recommended Tools**
 - Regex + string matching for MVP
 - Optional lightweight LLM call for edge cases
@@ -495,12 +505,16 @@ Define system instructions and a structured response schema.
 - Explain reasoning clearly
 - Explicitly assess risk
 
-**Response Schema**
+**Chat recommendation**
+
+For a request like “Pick two from Malik Nabers, DJ Moore, Mike Evans and
+Luther Burden”, the model returns an array for each group. Each candidate
+must appear exactly once. The following example illustrates the format only.
 
 ```
 {
-  "start": "Player A",
-  "bench": "Player B",
+  "start": ["Malik Nabers", "DJ Moore"],
+  "bench": ["Mike Evans", "Luther Burden III"],
   "confidence": 0.0,
   "key_factors": [],
   "risk_factors": []
@@ -524,9 +538,11 @@ Define system instructions and a structured response schema.
 - Structured outputs eliminate malformed-response handling entirely
 
 **Steps**
-- Assemble context (section 7), call `run_llm(context, question)`
-- Receive a validated `Recommendation` (start, bench, confidence, key_factors, risk_factors)
-- Return it from the API layer for display
+- Assemble context (section 7) and call `run_chat_llm(context, message, history)`.
+- Validate the optional `ChatRecommendation` against the resolved players.
+- Return the answer and sources via `/chat`. The API keeps the original string
+  fields for a single starter and a single bench player. Other lineups use arrays.
+  The two-player CLI still calls `run_llm` and uses `Recommendation`.
 
 ---
 

@@ -29,8 +29,9 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.util import get_remote_address
 
-from llm.interface import LLMResponseError, parse_custom_scoring_rules
-from pipeline.chat_engine import NoPlayersFoundError, chat
+from llm.interface import ChatRecommendation, LLMResponseError, Recommendation, parse_custom_scoring_rules
+from pipeline.chat_engine import chat
+from pipeline.chat_players import MAX_CHAT_PLAYERS, NoPlayersFoundError
 from pipeline.context_builder import PlayerNotFoundError
 from pipeline.decision_engine import DataUnavailableError, DecisionError
 from pipeline.entity_extraction import known_player_names
@@ -55,7 +56,7 @@ DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 MAX_QUESTION_LENGTH = 4000
 MAX_ASSISTANT_TURN_LENGTH = 10000
 MAX_PLAYER_NAME_LENGTH = 100
-MAX_MENTIONED_PLAYERS = 10
+MAX_MENTIONED_PLAYERS = MAX_CHAT_PLAYERS
 MAX_HISTORY_TURNS = 20
 
 DATA_UNAVAILABLE_DETAIL = "Player data is unavailable; try again later."
@@ -237,19 +238,11 @@ class SourceItem(BaseModel):
     published_at: str
 
 
-class RecommendationPayload(BaseModel):
-    start: str
-    bench: str
-    confidence: float
-    key_factors: list[str]
-    risk_factors: list[str]
-
-
 class ChatResponse(BaseModel):
     answer: str
     sources: list[SourceItem]
     players_discussed: list[str]
-    recommendation: RecommendationPayload | None
+    recommendation: ChatRecommendation | Recommendation | None
     week: int
     # The assembled context travels with the answer so the UI can show what the
     # answer was actually based on (README §10's debug view).
@@ -398,6 +391,13 @@ def chat_endpoint(request: Request, chat_request: ChatRequest) -> ChatResponse:
         result.players_discussed, result.week, len(result.sources),
         result.recommendation is not None, len(result.answer),
     )
+    rec = result.recommendation
+    # Preserve the original response shape for one-on-one comparisons.
+    if rec is not None and len(rec.start) == len(rec.bench) == 1:
+        rec = Recommendation(
+            start=rec.start[0], bench=rec.bench[0],
+            **rec.model_dump(exclude={"start", "bench"}),
+        )
     return ChatResponse(
         answer=result.answer,
         sources=[
@@ -405,11 +405,7 @@ def chat_endpoint(request: Request, chat_request: ChatRequest) -> ChatResponse:
             for s in result.sources
         ],
         players_discussed=result.players_discussed,
-        recommendation=(
-            RecommendationPayload(**result.recommendation.model_dump())
-            if result.recommendation is not None
-            else None
-        ),
+        recommendation=rec,
         week=result.week,
         context=result.context,
     )

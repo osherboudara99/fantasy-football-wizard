@@ -1,7 +1,7 @@
 """Chat engine: generalizes decision_engine.decide() beyond a fixed two-player
 start/sit question (docs/superpowers/specs/2026-09-09-chat-assistant-design.md).
 
-Any number of @-mentioned or free-text-named players; the response only
+Players can come from mentions, plain names or prior questions. The response only
 carries a start/bench recommendation when the LLM judges the question to be
 shaped that way, and always carries the news sources it drew on.
 """
@@ -13,24 +13,21 @@ from typing import Callable
 
 import polars as pl
 
-from llm.interface import Recommendation, run_chat_llm
+from llm.interface import ChatRecommendation, LLMResponseError, run_chat_llm
+from pipeline.chat_players import NoPlayersFoundError, PlayerNameIndex, resolve_chat_players
 from pipeline.context_builder import build_context
 from pipeline.decision_engine import (
-    DecisionError,
     is_future_query,
     is_historical_query,
     resolve_season,
     resolve_week,
 )
-from pipeline.entity_extraction import extract_players
 from pipeline.scoring import ScoringRules
 from retrieval.news_retriever import NewsItem, retrieve_news
 
 logger = logging.getLogger("ffw.chat_engine")
 
-
-class NoPlayersFoundError(ValueError):
-    """Raised when neither @-mentions nor free text name any known player."""
+__all__ = ["ChatResult", "NoPlayersFoundError", "chat", "resolve_chat_players"]
 
 
 @dataclass
@@ -40,47 +37,22 @@ class ChatResult:
     answer: str
     sources: list[NewsItem]
     players_discussed: list[str]
-    recommendation: Recommendation | None
+    recommendation: ChatRecommendation | None
     week: int
     context: str
 
 
-def resolve_chat_players(message: str, mentioned_players: list[str]) -> list[str]:
-    """@-mentions first (reliable, no fuzzy matching), then any additional names
-    found in the free text, de-duplicated case-insensitively with mentions first.
-    """
-    seen: set[str] = set()
-    resolved: list[str] = []
-    for name in [*mentioned_players, *extract_players(message)]:
-        key = name.strip().casefold()
-        if key not in seen:
-            seen.add(key)
-            resolved.append(name)
-    if not resolved:
-        raise NoPlayersFoundError(
-            "No known players mentioned - @-mention a player or name them in your message."
-        )
-    return resolved
-
-
-def _check_recommendation(recommendation: Recommendation | None, players: list[str]) -> None:
-    """A recommendation may only name players actually discussed this turn.
-
-    Subset, not exact-set equality (unlike decision_engine's two-player check):
-    chat can discuss 3+ players and still recommend a start/bench pair from
-    among them.
-    """
+def _check_recommendation(recommendation: ChatRecommendation | None, players: list[str]) -> None:
+    """Each candidate must appear exactly once, even for multi-slot lineups."""
     if recommendation is None:
         return
-    start = recommendation.start.strip().casefold()
-    bench = recommendation.bench.strip().casefold()
-    if start == bench:
-        raise DecisionError(f"LLM recommended the same player to start and bench: {recommendation.start}")
-    known = {name.strip().casefold() for name in players}
-    if not {start, bench} <= known:
-        raise DecisionError(
-            f"LLM recommended players not among those discussed: {sorted({start, bench} - known)}"
-        )
+    candidates = PlayerNameIndex(players)
+    starters = [candidates.canonical_name(name) for name in recommendation.start]
+    bench = [candidates.canonical_name(name) for name in recommendation.bench]
+    if not starters or sorted(starters + bench) != sorted(players):
+        raise LLMResponseError("invalid_lineup", "Expected each candidate exactly once.")
+    recommendation.start = starters
+    recommendation.bench = bench
 
 
 def chat(
@@ -103,7 +75,10 @@ def chat(
     """
     mentioned_players = mentioned_players or []
     history = history or []
-    players = resolve_chat_players(message, mentioned_players)
+    names = None
+    if tables is not None:
+        names = tables["player_stats"]["player_name"].drop_nulls().unique().to_list()
+    players = resolve_chat_players(message, mentioned_players, history, names)
     resolved_week = resolve_week(message, week)
     resolved_season = resolve_season(season)
     logger.info(

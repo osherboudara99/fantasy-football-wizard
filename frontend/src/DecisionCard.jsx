@@ -36,18 +36,23 @@ function PenaltyFlag() {
   )
 }
 
+function PlayerGroup({ label, names }) {
+  return (
+    <div className={`verdict-${label.toLowerCase()}`}>
+      <span className="verdict-tag">{label}</span>
+      {names.map((name) => <span key={name} className="verdict-name">{name}</span>)}
+    </div>
+  )
+}
+
 export default function DecisionCard({ start, bench, confidence, key_factors, risk_factors }) {
+  const starters = Array.isArray(start) ? start : [start]
+  const reserves = Array.isArray(bench) ? bench : [bench]
   return (
     <div className="decision-card">
-      <div className="verdict">
-        <div className="verdict-start">
-          <span className="verdict-tag">Start</span>
-          <span className="verdict-name">{start}</span>
-        </div>
-        <div className="verdict-bench">
-          <span className="verdict-tag">Bench</span>
-          <span className="verdict-name">{bench}</span>
-        </div>
+      <div className={`verdict${starters.length + reserves.length > 2 ? ' verdict-lineup' : ''}`}>
+        <PlayerGroup label="Start" names={starters} />
+        {reserves.length > 0 && <PlayerGroup label="Bench" names={reserves} />}
       </div>
 
       <YardageConfidence confidence={confidence} />
