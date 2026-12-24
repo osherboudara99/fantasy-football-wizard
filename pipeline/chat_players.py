@@ -23,8 +23,9 @@ _FOLLOW_UP = re.compile(
     r"\b(?:he|his|him|they|their|them|those|these|both|either|which|who should|"
     r"rank|pick|start|sit|bench|flex|what about|how about)\b", re.I
 )
-_PRONOUN_FIRST = re.compile(r"\b(?:him|them) (?:over|or|vs|against)\b", re.I)
-_PRONOUN_LAST = re.compile(r"\b(?:over|or|vs|against) (?:him|them)\b", re.I)
+_COMPARATOR = r"(?:over|or|vs\.?|versus|against|instead\s+of|rather\s+than)"
+_PRONOUN_FIRST = re.compile(rf"\b(?:him|them)\s+{_COMPARATOR}(?=\s)", re.I)
+_PRONOUN_LAST = re.compile(rf"\b{_COMPARATOR}\s+(?:him|them)\b", re.I)
 _COMPARISON_START = re.compile(
     r"\b(?:start|play|pick|sit|bench|take|choose|prefer|compare)\b|(?<=\w\w)[.!?]\s+", re.I
 )
@@ -45,11 +46,11 @@ def _references_group(text: str, *, has_names: bool) -> bool:
     )
 
 
-# A lowercase surname in ordinary prose ("I love his matchup", "how long")
-# needs a cue that the word is being used as a player name.
+# For lowercase surnames, require a lineup action or a comparison. General
+# prepositions can introduce ordinary prose such as "out for long".
 _NAME_CUES = {
-    "start", "sit", "bench", "pick", "flex", "trade", "rank", "compare", "about",
-    "and", "or", "vs", "versus", "over", "for", "with", "is", "will", "does",
+    "start", "sit", "bench", "pick", "flex", "trade", "rank", "compare",
+    "or", "vs", "versus", "over", "against",
 }
 
 

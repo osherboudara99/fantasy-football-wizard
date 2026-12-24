@@ -83,6 +83,14 @@ def test_chat_matches_punctuation_and_surnames_without_consuming_extra_players()
     ]
 
 
+def test_lowercase_words_after_prepositions_do_not_add_players():
+    names = ["Mike Evans", "DJ Moore", "Hunter Long", "Cooper Rush"]
+    question = "Should I start Mike Evans or DJ Moore? Is either out for long?"
+    assert resolve_chat_players(question, [], known_names=names) == names[:2]
+    assert resolve_chat_players("Mike Evans with rush yards?", [], known_names=names) == names[:1]
+    assert resolve_chat_players("Should I start long?", [], known_names=names) == ["Hunter Long"]
+
+
 def test_ambiguous_surname_needs_clarification_or_unique_prior_reference():
     names = ["DJ Moore", "David Moore", "Malik Nabers"]
     with pytest.raises(NoPlayersFoundError, match="full name"):
@@ -147,6 +155,10 @@ def test_follow_up_combines_an_explicit_group_with_a_new_player(question):
 @pytest.mark.parametrize("question", [
     "Should I start him over Mike Evans or DJ Moore?",
     "Should I start Mike Evans or DJ Moore over him?",
+    "Should I start him versus Mike Evans or DJ Moore?",
+    "Should I start Mike Evans or DJ Moore instead of him?",
+    "Should I start him instead of Mike Evans or DJ Moore?",
+    "Should I start Mike Evans or DJ Moore vs. him?",
 ])
 def test_comparison_includes_pronoun_with_multiple_new_candidates(question):
     history = [{"role": "user", "content": "Should I start Malik Nabers?"}]
