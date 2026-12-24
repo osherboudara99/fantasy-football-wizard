@@ -10,18 +10,41 @@ MAX_CHAT_PLAYERS = 10
 _SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 _WORD = re.compile(r"\w+(?:[.'’]\w+)*")
 _PUNCTUATION = str.maketrans("", "", ".'’")
-_GROUP = re.compile(
-    r"\b(?:everyone|everybody|all (?:of )?(?:them|three|four|five|six|seven|eight|nine|ten|\d+)|"
-    r"(?:players|options|guys|those|ones) (?:we |you |I )?(?:previously )?"
+_HISTORICAL_GROUP = re.compile(
+    r"\b(?:(?:everyone|everybody|players|options|guys|those|ones) (?:we |you |I )?(?:previously )?"
     r"(?:discussed|mentioned|above|earlier)|(?:previous|earlier) (?:group|players|list))\b", re.I
 )
-_HISTORY_REFERENCE = re.compile(r"\b(?:discussed|mentioned|above|earlier|previously|all the players)\b", re.I)
+_GROUP = re.compile(
+    r"\b(?:everyone|everybody|all (?:of )?(?:them|the players|three|four|five|six|seven|eight|nine|ten|\d+))\b",
+    re.I,
+)
+_HISTORY_REFERENCE = re.compile(r"\b(?:discussed|mentioned|above|earlier|previously)\b", re.I)
 _FOLLOW_UP = re.compile(
     r"\b(?:he|his|him|they|their|them|those|these|both|either|which|who should|"
     r"rank|pick|start|sit|bench|flex|what about|how about)\b", re.I
 )
 _PRONOUN_FIRST = re.compile(r"\b(?:him|them) (?:over|or|vs|against)\b", re.I)
 _PRONOUN_LAST = re.compile(r"\b(?:over|or|vs|against) (?:him|them)\b", re.I)
+_COMPARISON_START = re.compile(
+    r"\b(?:start|play|pick|sit|bench|take|choose|prefer|compare)\b|(?<=\w\w)[.!?]\s+", re.I
+)
+
+
+def _references_group(text: str, *, has_names: bool) -> bool:
+    """A quantifier can describe the current list or explicitly add a prior group."""
+    if _HISTORICAL_GROUP.search(text):
+        return True
+    group = _GROUP.search(text)
+    if not has_names:
+        return bool(group or _HISTORY_REFERENCE.search(text))
+    if not group:
+        return False
+    return bool(
+        re.search(r"\b(?:plus|to|with|against|versus|vs|and)\s+$", text[:group.start()], re.I)
+        or re.match(r"\s+(?:plus|and|against|versus|vs)\b", text[group.end():], re.I)
+    )
+
+
 # A lowercase surname in ordinary prose ("I love his matchup", "how long")
 # needs a cue that the word is being used as a player name.
 _NAME_CUES = {
@@ -133,14 +156,18 @@ def resolve_chat_players(
     def resolve_turn(text: str, mentions: list[str], *, historical: bool) -> list[str]:
         players = [roster.canonical_name(name) for name in mentions]
         players.extend(roster.find(text, players, set(prior), historical=historical))
-        if _GROUP.search(text) or (not players and _HISTORY_REFERENCE.search(text)):
+        if _references_group(text, has_names=bool(players)):
             players.extend(prior)
-        elif _PRONOUN_LAST.search(text) or (not players and _FOLLOW_UP.search(text)):
+        elif not players and _FOLLOW_UP.search(text):
             players.extend(last)
-        elif reference := _PRONOUN_FIRST.search(text):
-            # "Nabers is healthy. Start him over Evans?" already has a referent.
-            # "Start him over Evans or Moore?" needs the preceding turn.
-            if not roster.find(text[:reference.start()], [], set(prior), historical=True):
+        elif reference := _PRONOUN_FIRST.search(text) or _PRONOUN_LAST.search(text):
+            # Names inside "start Evans or Moore over him" are alternatives.
+            # A player introduced before that comparison can be the referent.
+            before = text[:reference.start()]
+            if _PRONOUN_LAST.fullmatch(reference.group()):
+                starts = list(_COMPARISON_START.finditer(before))
+                before = before[:starts[-1].start()] if starts else ""
+            if not roster.find(before, [], set(prior), historical=True):
                 players.extend(last)
         return list(dict.fromkeys(players))
 

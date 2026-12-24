@@ -161,6 +161,20 @@ def test_reference_to_one_earlier_player_does_not_expand_the_group():
     assert resolve_chat_players(question, [], history, names) == ["DJ Moore", "Mike Evans"]
 
 
+@pytest.mark.parametrize(("message", "expected"), [
+    ("Pick two from Malik Nabers, DJ Moore and Mike Evans if all three are healthy",
+     ["Malik Nabers", "DJ Moore", "Mike Evans"]),
+    ("Mike Evans is healthy. Should I start DJ Moore over him?", ["Mike Evans", "DJ Moore"]),
+    ("If Mike Evans plays, start DJ Moore over him?", ["Mike Evans", "DJ Moore"]),
+    ("Mike Evans or DJ Moore if everyone is healthy?", ["Mike Evans", "DJ Moore"]),
+    ("Should I start Mike Evans or DJ Moore if both of them play?", ["Mike Evans", "DJ Moore"]),
+])
+def test_current_list_references_do_not_import_unrelated_players(message, expected):
+    names = ["Malik Nabers", "DJ Moore", "Mike Evans", "Jordan Love"]
+    history = [{"role": "user", "content": "How about Jordan Love?"}]
+    assert resolve_chat_players(message, [], history, names) == expected
+
+
 def test_follow_up_cannot_expand_context_beyond_player_limit():
     names = [f"Player Number{i}" for i in range(11)]
     history = [{"role": "user", "content": name} for name in names]
